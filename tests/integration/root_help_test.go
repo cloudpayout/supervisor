@@ -24,6 +24,9 @@ func TestRootHelpNoCompletion(t *testing.T) {
 				t.Fatalf("%v: help missing %q:\n%s", args, want, text)
 			}
 		}
+		if !strings.Contains(text, "list") || !strings.Contains(text, "stop watch") {
+			t.Fatalf("%v: watch short text missing list/stop:\n%s", args, text)
+		}
 		if strings.Contains(text, "\n  completion ") || strings.Contains(text, "\ncompletion ") {
 			t.Fatalf("%v: help lists completion:\n%s", args, text)
 		}

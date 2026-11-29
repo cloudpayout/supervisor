@@ -21,9 +21,26 @@ func TestWatchHelp(t *testing.T) {
 		"30",
 		"URL",
 		"Interrupt",
+		"ls",
+		"stop",
+		"stop all",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("help missing %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestWatchSubcommandHelp(t *testing.T) {
+	bin := supervisorBin(t)
+	ls := exec.Command(bin, "watch", "ls", "--help")
+	lsOut, err := ls.CombinedOutput()
+	if err != nil || len(lsOut) == 0 || !strings.Contains(string(lsOut), "tab") {
+		t.Fatalf("watch ls --help: %v %s", err, lsOut)
+	}
+	stop := exec.Command(bin, "watch", "stop", "--help")
+	stopOut, err := stop.CombinedOutput()
+	if err != nil || len(stopOut) == 0 || !strings.Contains(string(stopOut), "all") {
+		t.Fatalf("watch stop --help: %v %s", err, stopOut)
 	}
 }

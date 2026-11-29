@@ -77,6 +77,14 @@ func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context
 		serveCaptureConn(conn, mu, capture)
 		return
 	}
+	if trim == "WATCH_STATUS" {
+		ServeWatchStatus(conn, gate)
+		return
+	}
+	if trim == "WATCH_STOP" {
+		ServeWatchStop(conn, gate)
+		return
+	}
 	if fps, ok := ParseWatchFPS(line); ok {
 		if watch == nil {
 			fmt.Fprintf(conn, "ERR watch unavailable\n")
