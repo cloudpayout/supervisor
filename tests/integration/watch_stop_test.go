@@ -51,8 +51,9 @@ func TestWatchStopNotActive(t *testing.T) {
 func TestWatchStopRemote(t *testing.T) {
 	requireChrome(t)
 	bin := supervisorBin(t)
-	env, _ := isolatedEnv(t)
+	env, regPath := isolatedEnv(t)
 	id := startHeadless(t, bin, env)
+	waitRunning(t, regPath, id)
 	t.Cleanup(func() { stopID(t, bin, env, id) })
 
 	watchCmd := execCommand(bin, env, "watch", id)
@@ -119,9 +120,11 @@ func TestWatchStopUsage(t *testing.T) {
 func TestWatchStopAllTwo(t *testing.T) {
 	requireChrome(t)
 	bin := supervisorBin(t)
-	env, _ := isolatedEnv(t)
+	env, regPath := isolatedEnv(t)
 	id1 := startHeadless(t, bin, env)
 	id2 := startHeadless(t, bin, env)
+	waitRunning(t, regPath, id1)
+	waitRunning(t, regPath, id2)
 	t.Cleanup(func() {
 		stopID(t, bin, env, id1)
 		stopID(t, bin, env, id2)
@@ -173,9 +176,15 @@ func TestWatchStopAllTwo(t *testing.T) {
 func TestWatchStopAllNoWatches(t *testing.T) {
 	requireChrome(t)
 	bin := supervisorBin(t)
-	env, _ := isolatedEnv(t)
-	startHeadless(t, bin, env)
-	startHeadless(t, bin, env)
+	env, regPath := isolatedEnv(t)
+	id1 := startHeadless(t, bin, env)
+	id2 := startHeadless(t, bin, env)
+	waitRunning(t, regPath, id1)
+	waitRunning(t, regPath, id2)
+	t.Cleanup(func() {
+		stopID(t, bin, env, id1)
+		stopID(t, bin, env, id2)
+	})
 
 	cmd := execCommand(bin, env, "watch", "stop", "all")
 	var stderr strings.Builder
