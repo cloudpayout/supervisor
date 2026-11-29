@@ -19,22 +19,31 @@ import (
 	"github.com/cloudpayout/supervisor/internal/worker"
 )
 
-const watchDialBudget = 30 * time.Second
+const (
+	watchDialBudget      = 30 * time.Second
+	watchAdminDialBudget = 3 * time.Second
+)
 
 // newWatchCmd streams a local live view of a running instance (018 FR-001).
 func newWatchCmd() *cobra.Command {
 	var fpsRaw string
 	cmd := &cobra.Command{
 		Use:   "watch <instance-id>",
-		Short: "Open a local live view of a running instance's page",
+		Short: "Live view, list, or stop watch streams for instances",
 		Long: `Prints a loopback URL for a live JPEG stream of the page a running instance is showing.
 
-The instance ID is required. The command does not prompt.
+  supervisor watch <instance-id>
+  supervisor watch ls
+  supervisor watch stop <instance-id>
+  supervisor watch stop all
+
+The instance ID is required for a live view. The command does not prompt.
 
 With no --fps flag, the stream targets 1 frame per second. --fps may be 1 through 30.
 
 Open the printed URL in a browser on this machine. Interrupt the command to end watch
-while the instance keeps running.`,
+while the instance keeps running. Use watch stop to end a stream from another terminal
+without stopping the supervised instance.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fps, err := ParseWatchFPSFlag(fpsRaw)
@@ -45,7 +54,25 @@ while the instance keeps running.`,
 		},
 	}
 	cmd.Flags().StringVar(&fpsRaw, "fps", "1", "Target frames per second (1-30)")
+	cmd.AddCommand(newWatchLsCmd())
+	cmd.AddCommand(newWatchStopCmd())
 	return cmd
+}
+
+func dialWatchAdmin(ctx context.Context, socketPath, requestLine string) (worker.WatchAdminReply, error) {
+	conn, err := dialWatchSocket(ctx, socketPath)
+	if err != nil {
+		return worker.WatchAdminReply{}, err
+	}
+	defer conn.Close()
+	line := strings.TrimSpace(requestLine)
+	if !strings.HasSuffix(line, "\n") {
+		line += "\n"
+	}
+	if _, err := io.WriteString(conn, line); err != nil {
+		return worker.WatchAdminReply{}, err
+	}
+	return worker.ReadWatchAdminLine(bufio.NewReader(conn))
 }
 
 // ParseWatchFPSFlag parses --fps. Non-integers and values outside 1..30 are usage errors (018 FR-009).

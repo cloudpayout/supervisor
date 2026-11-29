@@ -24,10 +24,12 @@ const (
 	watchPortAttempts = 64
 )
 
-// WatchGate ensures at most one WATCH session per worker (018 FR-013).
+// WatchGate ensures at most one WATCH session per worker (018 FR-013, 021 admin).
 type WatchGate struct {
-	mu     sync.Mutex
-	active bool
+	mu          sync.Mutex
+	active      bool
+	url         string
+	stopHolder  func()
 }
 
 // TryBegin reports whether this worker may start a new watch session.
@@ -41,11 +43,74 @@ func (g *WatchGate) TryBegin() bool {
 	return true
 }
 
+// BindSession records the loopback URL and closes the holder Unix client (021).
+func (g *WatchGate) BindSession(url string, stopHolder func()) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.url = url
+	g.stopHolder = stopHolder
+}
+
+// Status reports whether a watch is active and its URL.
+func (g *WatchGate) Status() (url string, ok bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !g.active || g.url == "" {
+		return "", false
+	}
+	return g.url, true
+}
+
+// RemoteStop closes the holder connection when a watch is active.
+func (g *WatchGate) RemoteStop() bool {
+	g.mu.Lock()
+	stop := g.stopHolder
+	was := g.active && stop != nil
+	if was {
+		g.stopHolder = nil
+	}
+	g.mu.Unlock()
+	if was && stop != nil {
+		stop()
+	}
+	return was
+}
+
 // End clears the active watch session.
 func (g *WatchGate) End() {
 	g.mu.Lock()
 	g.active = false
+	g.url = ""
+	g.stopHolder = nil
 	g.mu.Unlock()
+}
+
+// ServeWatchStatus answers WATCH_STATUS (021).
+func ServeWatchStatus(conn net.Conn, gate *WatchGate) {
+	defer conn.Close()
+	if gate == nil {
+		fmt.Fprintf(conn, "OK none\n")
+		return
+	}
+	if url, ok := gate.Status(); ok {
+		fmt.Fprintf(conn, "OK %s\n", url)
+		return
+	}
+	fmt.Fprintf(conn, "OK none\n")
+}
+
+// ServeWatchStop answers WATCH_STOP (021).
+func ServeWatchStop(conn net.Conn, gate *WatchGate) {
+	defer conn.Close()
+	if gate == nil {
+		fmt.Fprintf(conn, "OK none\n")
+		return
+	}
+	if gate.RemoteStop() {
+		fmt.Fprintf(conn, "OK stopped\n")
+		return
+	}
+	fmt.Fprintf(conn, "OK none\n")
 }
 
 // BindLoopback tries 127.0.0.1:8080 and up to 63 further ports (018 FR-014).
@@ -137,6 +202,9 @@ func RunWatchSession(conn net.Conn, browserCtx context.Context, captureMu *sync.
 		_ = srv.Close()
 		<-scDone
 		return
+	}
+	if gate != nil {
+		gate.BindSession(url, func() { _ = conn.Close() })
 	}
 
 	holdConnUntilDone(conn, browserCtx)
@@ -236,6 +304,40 @@ func runScreencast(watchCtx, taskCtx context.Context, latest *latestJPEG, captur
 	<-watchCtx.Done()
 	<-framesDone
 	return nil
+}
+
+// WatchAdminReply is the result of a one-line admin response (021).
+type WatchAdminReply struct {
+	Stopped bool
+	None    bool
+	URL     string
+}
+
+// ReadWatchAdminLine reads WATCH_STATUS / WATCH_STOP responses.
+func ReadWatchAdminLine(r *bufio.Reader) (WatchAdminReply, error) {
+	line, err := r.ReadString('\n')
+	if err != nil {
+		return WatchAdminReply{}, err
+	}
+	line = strings.TrimRight(line, "\r\n")
+	if strings.HasPrefix(line, "ERR ") || line == "ERR" {
+		return WatchAdminReply{}, fmt.Errorf("%s", strings.TrimSpace(strings.TrimPrefix(line, "ERR")))
+	}
+	if !strings.HasPrefix(line, "OK ") {
+		return WatchAdminReply{}, fmt.Errorf("bad response")
+	}
+	payload := strings.TrimSpace(strings.TrimPrefix(line, "OK "))
+	switch payload {
+	case "none":
+		return WatchAdminReply{None: true}, nil
+	case "stopped":
+		return WatchAdminReply{Stopped: true}, nil
+	default:
+		if payload == "" {
+			return WatchAdminReply{}, fmt.Errorf("bad response")
+		}
+		return WatchAdminReply{URL: payload}, nil
+	}
 }
 
 // ReadWatchOK reads `OK <url>` from the worker after WATCH.
