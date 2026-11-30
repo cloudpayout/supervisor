@@ -18,9 +18,10 @@ const maxPNG = 32 << 20
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G'}
 
-// CaptureHandlers serves CAPTURE and optional WATCH on one unix socket (003, 018).
+// CaptureHandlers serves CAPTURE, SCORES, and optional WATCH on one unix socket (003, 018, 022).
 type CaptureHandlers struct {
 	Capture func(context.Context) ([]byte, error)
+	Scores  func() ([]byte, error)
 	Watch   func(conn net.Conn, fps int)
 	Gate    *WatchGate
 }
@@ -61,11 +62,11 @@ func ServeCapture(ctx context.Context, socketPath string, h CaptureHandlers) err
 			}
 			return err
 		}
-		go serveSocketConn(conn, &mu, capture, h.Watch, h.Gate)
+		go serveSocketConn(conn, &mu, capture, h.Scores, h.Watch, h.Gate) // mu: CAPTURE only
 	}
 }
 
-func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
+func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
 	br := bufio.NewReader(conn)
 	line, err := br.ReadString('\n')
 	if err != nil {
@@ -75,6 +76,10 @@ func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context
 	trim := strings.TrimRight(line, "\r\n")
 	if trim == "CAPTURE" {
 		serveCaptureConn(conn, mu, capture)
+		return
+	}
+	if trim == "SCORES" {
+		serveScoresConn(conn, scores)
 		return
 	}
 	if trim == "WATCH_STATUS" {
@@ -116,6 +121,29 @@ func serveCaptureConn(conn net.Conn, mu *sync.Mutex, capture func(context.Contex
 		return
 	}
 	_, _ = conn.Write(png)
+}
+
+func serveScoresConn(conn net.Conn, scores func() ([]byte, error)) {
+	defer conn.Close()
+	if scores == nil {
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(conn, "ERR scores unavailable\n")
+		return
+	}
+	_ = conn.SetDeadline(time.Now().Add(ScoresSocketBudget))
+	body, err := scores()
+	if err != nil {
+		fmt.Fprintf(conn, "ERR %s\n", oneLine(err.Error()))
+		return
+	}
+	if len(body) == 0 || len(body) > maxScoresJSON {
+		fmt.Fprintf(conn, "ERR payload too large\n")
+		return
+	}
+	if _, err := fmt.Fprintf(conn, "OK %d\n", len(body)); err != nil {
+		return
+	}
+	_, _ = conn.Write(body)
 }
 
 func oneLine(s string) string {

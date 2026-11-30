@@ -1,0 +1,30 @@
+package integration
+
+import (
+	"testing"
+)
+
+func TestGameScoresEmptyHistory(t *testing.T) {
+	requireChrome(t)
+	bin := supervisorBin(t)
+	secret := "scores-empty"
+	page := newStandIn(t, "session-id", secret)
+	page.setHistory(nil)
+	env, regPath := isolatedEnv(t)
+	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
+	file := writeSession(t, `{
+		"casino":"onewin",
+		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
+	}`)
+	id := startCasino(t, bin, env, file)
+	t.Cleanup(func() { stopID(t, bin, env, id) })
+	waitEntry(t, regPath, id, "ready")
+
+	stdout, stderr, err := runGameScores(bin, env, id)
+	if err != nil {
+		t.Fatalf("scores: %v stderr %s log %s", err, stderr, debugLog(t, regPath, id))
+	}
+	if stdout != "" || stderr != "" {
+		t.Fatalf("stdout %q stderr %q", stdout, stderr)
+	}
+}

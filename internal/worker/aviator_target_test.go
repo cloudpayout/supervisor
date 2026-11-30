@@ -10,6 +10,7 @@ func TestAviatorTargetURL(t *testing.T) {
 		{"", false},
 		{"about:blank", false},
 		{"https://aviaport.spribegaming.com/aviator?currency=MXN", true},
+		{"https://aviator-next.spribegaming114.click/?currency=MXN", true},
 		{"https://launch.spribelaunch.com/aviator/foo", true},
 		{"https://1win.com/resources/game/aviator.html", true},
 		{"https://1win.com/es-MX/casino/play/v_spribe:aviator", false},
@@ -18,5 +19,13 @@ func TestAviatorTargetURL(t *testing.T) {
 		if got := aviatorTargetURL(tc.url); got != tc.want {
 			t.Fatalf("%q: got %v want %v", tc.url, got, tc.want)
 		}
+	}
+}
+
+func TestAviatorTargetPriority(t *testing.T) {
+	next := "https://aviator-next.spribegaming114.click/"
+	port := "https://aviaport.spribegaming.com/aviator"
+	if aviatorTargetPriority(port) <= aviatorTargetPriority(next) {
+		t.Fatalf("aviaport %d should rank after aviator-next %d", aviatorTargetPriority(port), aviatorTargetPriority(next))
 	}
 }

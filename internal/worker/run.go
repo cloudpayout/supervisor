@@ -51,6 +51,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		return err
 	}
 	sink.Notice("worker started")
+	sink.Notice("scores socket handler v2")
 	headless := false
 	if inst.Headless != nil {
 		headless = *inst.Headless
@@ -77,6 +78,11 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 
 	page, cookies, prefs, err := openTarget(inst.Casino, sessionFile)
 	if err != nil {
+		sink.Error(err.Error())
+		return err
+	}
+	scores := &ScoresBinding{}
+	if err := RegisterScoresBinding(taskCtx, scores); err != nil {
 		sink.Error(err.Error())
 		return err
 	}
@@ -151,6 +157,9 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				}
 				return chromedp.Run(shotCtx, chromedp.CaptureScreenshot())
 			},
+			Scores: func() ([]byte, error) {
+				return scores.RequestSnapshot(taskCtx)
+			},
 			Watch: func(conn net.Conn, fps int) {
 				// 018 FR-004: loopback MJPEG until CLI disconnect or worker shutdown.
 				RunWatchSession(conn, taskCtx, nil, fps, &watchGate)
@@ -191,6 +200,12 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			return err
 		}
 		sink.Notice("entry ready")
+		go func() {
+			if err := InstallAviatorScoresObserver(taskCtx, scores); err != nil {
+				sink.Error(err.Error())
+			}
+		}()
+		go scores.pollKnownTargets(taskCtx)
 	}
 
 	<-taskCtx.Done()

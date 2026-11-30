@@ -1,7 +1,9 @@
 package integration
 
 import (
+	"encoding/json"
 	"fmt"
+	"html"
 	"net"
 	"net/http"
 	"os"
@@ -35,6 +37,9 @@ type standIn struct {
 	repeatDemoModal   bool
 	liveReadyShell    bool
 	spribeConfigError bool
+	delayHistory      time.Duration
+	delayPills        time.Duration
+	history           []string
 	mu                sync.Mutex
 	hits              []standInHit
 	paths             []string
@@ -69,17 +74,38 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if r.URL.Path == "/supervisor-history" {
+		s.mu.Lock()
+		scores := append([]string(nil), s.history...)
+		s.mu.Unlock()
+		if scores == nil {
+			scores = []string{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, "%s", historyJSON(scores))
+		return
+	}
+	if r.URL.Path == "/supervisor-history-append" {
+		s.mu.Lock()
+		s.history = append(s.history, r.URL.Query().Get("value"))
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	s.mu.Lock()
 	s.paths = append(s.paths, r.URL.Path)
+	history := append([]string(nil), s.history...)
+	delayMS := int(s.delayHistory / time.Millisecond)
+	pillMS := int(s.delayPills / time.Millisecond)
 	s.mu.Unlock()
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, `<!doctype html><html><body><div class="game-logo">aviator</div></body></html>`)
+		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s</body></html>`, payoutsHTML(history, delayMS, pillMS))
 		return
 	}
 	if r.URL.Query().Get("frame") == "live" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game></body></html>`)
+		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s</body></html>`, payoutsHTML(history, delayMS, pillMS))
 		return
 	}
 	if r.URL.Query().Get("frame") == "configerr" {
@@ -326,4 +352,97 @@ func profilesDir(env []string) string {
 		}
 	}
 	return ""
+}
+
+func payoutsHTML(scores []string, blockDelayMS, pillDelayMS int) string {
+	var b strings.Builder
+	switch {
+	case blockDelayMS <= 0 && pillDelayMS <= 0:
+		b.WriteString(`<div class="payouts-block">`)
+		for _, score := range scores {
+			b.WriteString(`<div class="payout">`)
+			b.WriteString(html.EscapeString(score))
+			b.WriteString(`</div>`)
+		}
+		b.WriteString(`</div>`)
+	case pillDelayMS <= 0:
+		raw, _ := json.Marshal(scores)
+		fmt.Fprintf(&b, `<script>
+setTimeout(function() {
+  const scores = %s;
+  const block = document.createElement('div');
+  block.className = 'payouts-block';
+  for (const s of scores) {
+    const d = document.createElement('div');
+    d.className = 'payout';
+    d.textContent = s;
+    block.appendChild(d);
+  }
+  document.body.appendChild(block);
+}, %d);
+</script>`, raw, blockDelayMS)
+	default:
+		raw, _ := json.Marshal(scores)
+		fmt.Fprintf(&b, `<script>
+setTimeout(function() {
+  const block = document.createElement('div');
+  block.className = 'payouts-block';
+  document.body.appendChild(block);
+}, %d);
+setTimeout(function() {
+  const scores = %s;
+  const block = document.querySelector('.payouts-block');
+  if (!block) return;
+  for (const s of scores) {
+    const d = document.createElement('div');
+    d.className = 'payout';
+    d.textContent = s;
+    block.appendChild(d);
+  }
+}, %d);
+</script>`, blockDelayMS, raw, blockDelayMS+pillDelayMS)
+	}
+	b.WriteString(`<script>
+async function supervisorSyncHistory(){
+  try {
+    const r = await fetch('/supervisor-history');
+    const scores = await r.json();
+    const block = document.querySelector('.payouts-block');
+    if (!block || !Array.isArray(scores)) return;
+    const cur = [...block.querySelectorAll('.payout')].map((e) => (e.textContent || '').trim());
+    if (cur.join('\n') === scores.join('\n')) return;
+    block.replaceChildren(...scores.map((s) => {
+      const d = document.createElement('div');
+      d.className = 'payout';
+      d.textContent = s;
+      return d;
+    }));
+  } catch (e) {}
+}
+setInterval(supervisorSyncHistory, 300);
+</script>`)
+	return b.String()
+}
+
+func historyJSON(scores []string) string {
+	if scores == nil {
+		scores = []string{}
+	}
+	raw, err := json.Marshal(scores)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+func (s *standIn) setHistory(scores []string) {
+	s.mu.Lock()
+	s.history = append([]string(nil), scores...)
+	s.mu.Unlock()
+}
+
+func (s *standIn) appendHistory(score string) {
+	s.mu.Lock()
+	s.history = append(s.history, score)
+	s.mu.Unlock()
 }
