@@ -12,12 +12,14 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/cloudpayout/supervisor/internal/browser"
 	"github.com/cloudpayout/supervisor/internal/cli"
 	"github.com/cloudpayout/supervisor/internal/worker"
 )
 
 func TestHTMLFramesAndAssets(t *testing.T) {
 	requireChrome(t)
+	requireHeadlessShell(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -33,7 +35,7 @@ func TestHTMLFramesAndAssets(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:], chromedp.Headless)...)
+	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), browser.AllocatorOptions(t.TempDir(), true, true)...)
 	defer cancelAlloc()
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	defer cancel()
