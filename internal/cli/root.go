@@ -60,6 +60,7 @@ func newRoot() *cobra.Command {
 	root.AddCommand(newWatchCmd())
 	root.AddCommand(newLogsCmd())
 	root.AddCommand(newSessionCmd())
+	root.AddCommand(newGameCmd())
 	root.AddCommand(newWorkerCmd())
 	return root
 }

@@ -569,7 +569,7 @@ func aviatorTargetURL(raw string) bool {
 		return false
 	}
 	if strings.Contains(u, "spribelaunch.com/aviator") ||
-		strings.Contains(u, "spribegaming.com") ||
+		strings.Contains(u, "spribegaming") ||
 		strings.Contains(u, "aviaport.") {
 		return true
 	}
@@ -577,6 +577,21 @@ func aviatorTargetURL(raw string) bool {
 		return true
 	}
 	return false
+}
+
+// aviatorTargetPriority orders CDP targets for a scores read (lower = try first).
+func aviatorTargetPriority(raw string) int {
+	u := strings.ToLower(raw)
+	switch {
+	case strings.Contains(u, "aviator-next"):
+		return 0
+	case strings.Contains(u, "spribegaming"):
+		return 1
+	case strings.Contains(u, "aviaport."):
+		return 2
+	default:
+		return 3
+	}
 }
 
 func gameReadyInAviatorTargets(ctx context.Context) (bool, error) {
