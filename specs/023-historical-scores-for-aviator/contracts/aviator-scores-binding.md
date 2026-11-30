@@ -1,4 +1,4 @@
-# Internal Contract: Aviator Scores CDP Binding (022)
+# Internal Contract: Aviator Scores CDP Binding (023)
 
 Not an operator interface. Documents the browser ↔ worker bridge for historical multipliers.
 

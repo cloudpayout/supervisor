@@ -1,6 +1,6 @@
 # Research: Historical Aviator Scores (game scores)
 
-**Feature**: `022-historical-scores-for-aviator`  
+**Feature**: `023-historical-scores-for-aviator`  
 **Date**: 2026-11-29  
 **Inputs**: [spec.md](./spec.md), operator HTML sample (`saved_resource.html` from live Aviator shell), user plan note (MutationObserver + `Runtime.addBinding` + JSON)
 

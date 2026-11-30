@@ -1,8 +1,8 @@
 # Implementation Plan: Historical Aviator Scores (game scores)
 
-**Branch**: `feature/historical-scores` | **Feature directory**: `specs/022-historical-scores-for-aviator` | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
+**Branch**: `feature/historical-scores` | **Feature directory**: `specs/023-historical-scores-for-aviator` | **Date**: 2026-11-29 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `specs/022-historical-scores-for-aviator/spec.md` (slug: `historical-scores-for-aviator`). Operator DOM note: multipliers in `div.payouts-block` → `div.payout`; track via **MutationObserver** and **`Runtime.addBinding`** (`supervisorAviatorScores`) with **JSON** payloads (reference: live Aviator `saved_resource.html`).
+**Input**: Feature specification from `specs/023-historical-scores-for-aviator/spec.md` (slug: `historical-scores-for-aviator`). Operator DOM note: multipliers in `div.payouts-block` → `div.payout`; track via **MutationObserver** and **`Runtime.addBinding`** (`supervisorAviatorScores`) with **JSON** payloads (reference: live Aviator `saved_resource.html`).
 
 ## Summary
 
@@ -34,7 +34,7 @@ Add operator commands **`supervisor game`** and **`supervisor game scores <insta
 
 | Principle | Status | Notes |
 |-----------|--------|-------|
-| I. Spec Before Implementation | Pass | Spec `022-historical-scores-for-aviator` + clarify session |
+| I. Spec Before Implementation | Pass | Spec `023-historical-scores-for-aviator` + clarify session |
 | II. CLI as the Operator Interface | Pass | `game scores` operator command |
 | III. Multiple Browser Instances | Pass | Per-instance binding + socket |
 | IV. Supervisor Owns the Run | Pass | Read-only snapshot; no session handoff |
@@ -49,7 +49,7 @@ Add operator commands **`supervisor game`** and **`supervisor game scores <insta
 ### Documentation (this feature)
 
 ```text
-specs/022-historical-scores-for-aviator/
+specs/023-historical-scores-for-aviator/
 ├── plan.md
 ├── research.md
 ├── data-model.md

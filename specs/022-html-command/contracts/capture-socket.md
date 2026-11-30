@@ -1,6 +1,6 @@
 # Internal Contract: Capture Socket — HTML_SAVE (022)
 
-**Amends**: [003 capture-socket.md](../../003-screenshot-cli/contracts/capture-socket.md) (CAPTURE, WATCH, admin lines unchanged)
+**Amends**: [003 capture-socket.md](../../003-screenshot-cli/contracts/capture-socket.md) (CAPTURE, [023 SCORES](../../023-historical-scores-for-aviator/contracts/scores-socket.md), WATCH, admin lines unchanged)
 
 Not an operator interface. Peers: `html` CLI and the instance worker.
 

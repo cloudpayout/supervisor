@@ -1,10 +1,10 @@
 ---
-description: "Task list for Historical Aviator Scores (022)"
+description: "Task list for Historical Aviator Scores (023)"
 ---
 
 # Tasks: Historical Aviator Scores (game scores)
 
-**Input**: Design documents from `specs/022-historical-scores-for-aviator/`
+**Input**: Design documents from `specs/023-historical-scores-for-aviator/`
 
 **Prerequisites**: [plan.md](./plan.md), [spec.md](./spec.md), [research.md](./research.md), [data-model.md](./data-model.md), [contracts/cli.md](./contracts/cli.md), [contracts/scores-socket.md](./contracts/scores-socket.md), [contracts/aviator-scores-binding.md](./contracts/aviator-scores-binding.md), [quickstart.md](./quickstart.md)
 
@@ -19,7 +19,7 @@ description: "Task list for Historical Aviator Scores (022)"
 
 ## Path Conventions
 
-Single Go module at repository root: `internal/cli/`, `internal/worker/`, `tests/unit/`, `tests/integration/`, `cmd/supervisor/`. Feature directory `specs/022-historical-scores-for-aviator`. Branch `feature/historical-scores`.
+Single Go module at repository root: `internal/cli/`, `internal/worker/`, `tests/unit/`, `tests/integration/`, `cmd/supervisor/`. Feature directory `specs/023-historical-scores-for-aviator`. Branch `feature/historical-scores`.
 
 ---
 
@@ -27,7 +27,7 @@ Single Go module at repository root: `internal/cli/`, `internal/worker/`, `tests
 
 **Purpose**: Lock contracts before code changes
 
-- [x] T001 Review `specs/022-historical-scores-for-aviator/contracts/cli.md`, `specs/022-historical-scores-for-aviator/contracts/scores-socket.md`, `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md`, and `specs/022-historical-scores-for-aviator/research.md`: binding name **`supervisorAviatorScores`** registered **before** first `Navigate`; JSON `{"v":1,"kind":"snapshot","scores":[]}` max **64 KiB**; socket line **`SCORES\n`** → **`OK <nbytes>\n`** + JSON `{"scores":["…"]}`; DOM **`.payouts-block`** → **`.payout`** DOM order; CLI eligibility **`running`** ∧ **`entry=ready`** ∧ **`casino.Lookup` game `aviator`**; refusal stderr patterns in cli.md; `instances.json` schema version stays **1**
+- [x] T001 Review `specs/023-historical-scores-for-aviator/contracts/cli.md`, `specs/023-historical-scores-for-aviator/contracts/scores-socket.md`, `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md`, and `specs/023-historical-scores-for-aviator/research.md`: binding name **`supervisorAviatorScores`** registered **before** first `Navigate`; JSON `{"v":1,"kind":"snapshot","scores":[]}` max **64 KiB**; socket line **`SCORES\n`** → **`OK <nbytes>\n`** + JSON `{"scores":["…"]}`; DOM **`.payouts-block`** → **`.payout`** DOM order; CLI eligibility **`running`** ∧ **`entry=ready`** ∧ **`casino.Lookup` game `aviator`**; refusal stderr patterns in cli.md; `instances.json` schema version stays **1**
 
 ---
 
@@ -102,7 +102,7 @@ Single Go module at repository root: `internal/cli/`, `internal/worker/`, `tests
 
 ### Implementation for User Story 3
 
-- [x] T019 [US3] Set `Short`/`Long` on `internal/cli/game.go` and `internal/cli/game_scores.go` per `specs/022-historical-scores-for-aviator/contracts/cli.md` (include `entry ready`, not `entering`, Aviator-only, no stdin)
+- [x] T019 [US3] Set `Short`/`Long` on `internal/cli/game.go` and `internal/cli/game_scores.go` per `specs/023-historical-scores-for-aviator/contracts/cli.md` (include `entry ready`, not `entering`, Aviator-only, no stdin)
 - [x] T020 [US3] Ensure `internal/cli/root.go` help text for `game` does not expose `worker` subcommands
 
 **Checkpoint**: `go test ./tests/integration/ -run GameScoresHelp -v` passes.
@@ -115,7 +115,7 @@ Single Go module at repository root: `internal/cli/`, `internal/worker/`, `tests
 
 - [x] T021 [P] Add `tests/integration/game_scores_concurrent_test.go`: with active `watch` or `screenshot` on same id, `game scores` still succeeds (spec US1 scenario 4)
 - [x] T022 [P] Extend `tests/integration/game_scores_test.go` with **`TestGameScoresSecondInvocation`**: second `game scores` after stand-in appends a payout reflects updated DOM order without restart (spec US1 scenario 3)
-- [x] T023 Run `go test ./...` and walk `specs/022-historical-scores-for-aviator/quickstart.md` Scenarios 1–5; fix gaps in contracts or tests under `tests/integration/game_scores_*` and `internal/cli/game_scores.go`
+- [x] T023 Run `go test ./...` and walk `specs/023-historical-scores-for-aviator/quickstart.md` Scenarios 1–5; fix gaps in contracts or tests under `tests/integration/game_scores_*` and `internal/cli/game_scores.go`
 
 ---
 
@@ -179,7 +179,7 @@ tests/integration/game_scores_empty_test.go
 ## Phase 7: Convergence
 
 - [x] T024 Add `TestGameScoresDuringScreenshot` in `tests/integration/game_scores_concurrent_test.go` (mirror `tests/integration/watch_screenshot_test.go`) so `game scores` succeeds while `screenshot` runs on the same Aviator-ready instance per **US1/AC4** and spec edge concurrent with capture (`partial`)
-- [x] T025 Add Chrome-free `TestServeScoresSocket` in `tests/unit/game_scores_test.go` using an in-process `unix` listener wired through `worker.ServeCapture` with a stub `Scores` handler: assert `SCORES\n` → `OK <n>\n` + JSON and `ERR` paths per `specs/022-historical-scores-for-aviator/contracts/scores-socket.md` (`partial`, **T009**)
+- [x] T025 Add Chrome-free `TestServeScoresSocket` in `tests/unit/game_scores_test.go` using an in-process `unix` listener wired through `worker.ServeCapture` with a stub `Scores` handler: assert `SCORES\n` → `OK <n>\n` + JSON and `ERR` paths per `specs/023-historical-scores-for-aviator/contracts/scores-socket.md` (`partial`, **T009**)
 - [x] T026 Add `TestGameScoresDemoSession` in `tests/integration/game_scores_test.go` using stand-in demo flow (`demo: true` in session file, `Modo demo` path) and assert successful `game scores` output matches seeded history per **US1/AC6** and **FR-007b** (`partial`)
 - [x] T027 Extend `tests/integration/game_scores_refuse_test.go` with usage cases for `game scores` blank ID, extra args, bare `supervisor game`, and `supervisor game bet` (exit **2**, empty stdout) per **US2/AC1** and spec Edge Cases (`partial`)
-- [x] T028 In `internal/worker/scores.go` `ScoresBinding.Apply`, decode CDP `Runtime.bindingCalled` `payload` as the JSON argument array when the direct snapshot object parse fails (first string element), and add unit coverage for both payload shapes per `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (`partial`)
+- [x] T028 In `internal/worker/scores.go` `ScoresBinding.Apply`, decode CDP `Runtime.bindingCalled` `payload` as the JSON argument array when the direct snapshot object parse fails (first string element), and add unit coverage for both payload shapes per `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (`partial`)

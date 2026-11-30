@@ -15,7 +15,7 @@
 |------|--------|-------|
 | `internal/worker/run.go` | modified | `ready` after entry and demo dismiss; scores observer runs in the background and only logs on failure |
 | `internal/worker/scores.go` | modified | `Refresh` evaluates the game target; `AddBinding` failure keeps the session |
-| `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Ready is 007 entry; scores read is evaluate-at-call |
+| `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Ready is 007 entry; scores read is evaluate-at-call |
 | `tests/integration/game_scores_delay_test.go` | modified | After `ready`, poll until the delayed strip is returned |
 
 ## Diff Highlights (optional)

@@ -17,7 +17,7 @@ Aviator startup now keeps polling the Spribe game CDP target (then the current d
 | `internal/worker/aviator.go` | modified | `aviatorTargetURL` matches any `spribegaming` host |
 | `internal/worker/aviator_target_test.go` | modified | live `aviator-next.spribegaming114.click` URL |
 | `internal/worker/scores_budget_test.go` | added | pins the 60s budget |
-| `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | 60s poll in the game frame, not the casino page |
+| `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | 60s poll in the game frame, not the casino page |
 | `tests/integration/onewin_helpers_test.go` | modified | `delayHistory` mounts `.payouts-block` late inside the game frame |
 | `tests/integration/game_scores_delay_test.go` | added | entry reaches `ready` and scores match after a 3s delay |
 

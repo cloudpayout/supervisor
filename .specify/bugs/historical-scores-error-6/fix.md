@@ -19,7 +19,7 @@ Live `game scores` failed because the worker read the 1win tab while the strip l
 | `internal/worker/aviator.go` | modified | `aviatorTargetPriority` sort for reads |
 | `internal/worker/scores_*.go` tests | added | Deadlock, debug, request snapshot |
 | `tests/unit/game_scores_test.go` | modified | `TestServeScoresSocketDebugNoSnapshot` fast ERR path |
-| `specs/022-…/contracts/aviator-scores-binding.md` | modified | Normative read order: targets → frame tree → root |
+| `specs/023-…/contracts/aviator-scores-binding.md` | modified | Normative read order: targets → frame tree → root |
 | `.cursor/skills/aviator-oopif-scores-read/` | added | Operational triage skill |
 
 ## Diff Highlights (optional)

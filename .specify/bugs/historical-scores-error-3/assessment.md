@@ -37,7 +37,7 @@ The in-page observer (bootstrap + `.payouts-block` / `.payout` `MutationObserver
 
 - `internal/worker/scores.go:107-124` — **`RegisterScoresBinding`** runs once before navigate: `chromedp.Listen(ctx, …)` and `runtime.AddBinding` on **`ctx`’s target** (top-level tab).
 - **chromedp `Listen` semantics** (v0.23.0): *“calls fn for each event of **the target of the context**”* — not every OOPIF / child target. **`ListenBrowser`** exists for browser-wide / target-domain events; it is **not** used for scores.
-- `specs/022-historical-scores-for-aviator/tasks.md` T003 names **`chromedp.ListenTarget`**; no such symbol exists in this chromedp version — implementation uses **`Listen` on root `taskCtx` only** (spec/implementation drift).
+- `specs/023-historical-scores-for-aviator/tasks.md` T003 names **`chromedp.ListenTarget`**; no such symbol exists in this chromedp version — implementation uses **`Listen` on root `taskCtx` only** (spec/implementation drift).
 - `internal/worker/scores.go:232-246` — `installScoresInTargets` adds **`AddBinding` + `Evaluate`** on each **Spribe CDP target** inside a **2s** child context, then **cancels** that context each iteration. Page script may call `publish()` from the **game `window`**, but **`bindingCalled` may be delivered only on that target’s CDP session**.
 - `internal/worker/scores.go:182-213` — `InstallAviatorScoresObserver` succeeds only when **`hasScoresSnapshot(b)`**; observer arm (`ok`/`pending`) is insufficient. No snapshot ⇒ fatal.
 - `internal/worker/run.go:189-193` — failure remains **fatal** before **`entry=ready`**.
@@ -80,7 +80,7 @@ The page can appear healthy (target present, strip visible, observer armed) whil
 
 - `internal/worker/scores.go` — `RegisterScoresBinding`, `installScoresInTargets`, possibly new `attachScoresTarget(ctx, targetID, *ScoresBinding)`
 - `internal/worker/run.go` — if registration splits into pre-navigate + post-target discovery
-- `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md`
+- `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md`
 - `tests/unit/game_scores_test.go` — listener registration behavior if testable without Chrome
 - Integration: may require **cross-origin stand-in** or target URL assert in existing tests
 

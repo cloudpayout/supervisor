@@ -4,7 +4,7 @@
 
 Returns `""` when no `.payouts-block` in the evaluated document; otherwise JSON string of trimmed `.payout` texts. Same-tab iframe loop only helps when `contentDocument` is accessible.
 
-## Socket and CLI (022)
+## Socket and CLI (023)
 
 - Client: `SCORES\n` on per-instance capture unix socket; 15s budget (`internal/cli/game_scores.go`).
 - Worker: `ScoresSocketBudget` 15s; handler calls `RequestSnapshot` → `Refresh` → `SnapshotJSON`.

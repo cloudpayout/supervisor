@@ -14,7 +14,7 @@
 | File | Change | Notes |
 |------|--------|-------|
 | `internal/worker/scores.go` | modified | `gameContext` keeps `WithTargetID` + `WithDetachOnCancel`, `Listen`, and `AddBinding` for the instance lifetime |
-| `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Game-target session is required for cross-origin iframes |
+| `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Game-target session is required for cross-origin iframes |
 
 ## Diff Highlights (optional)
 

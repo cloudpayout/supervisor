@@ -14,7 +14,7 @@ The scores installer now leaves a page-side `MutationObserver` in the game docum
 | File | Change | Notes |
 |------|--------|-------|
 | `internal/worker/scores.go` | modified | Bootstrap observer returns `pending`; install loop waits until snapshot or 60s |
-| `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Documents bootstrap and child observation |
+| `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` | modified | Documents bootstrap and child observation |
 | `internal/worker/scores_budget_test.go` | modified | Dropped unused 15s snapshot-wait assertion |
 | `tests/integration/onewin_helpers_test.go` | modified | `delayPills` mounts an empty block, then adds `.payout` nodes |
 | `tests/integration/game_scores_delay_test.go` | modified | `TestGameScoresDelayedPayoutChildren` |

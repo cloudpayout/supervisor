@@ -76,19 +76,19 @@ The observer **does poll**, but its **DOM-wait budget (10s)** is much shorter th
 2. Keep the Go-side poll loop but treat **`installScoresInTargets` as primary on live** (evaluate in each `aviatorTargetURL` CDP target). The top-document `chromedp.Evaluate` path is fine for same-origin stand-in; do not assume iframe `contentDocument` traversal works on 1win. Re-poll until `"ok"` in the **game target** or budget exhaustion; keep idempotent `__supervisorScoresObs`.
 3. Ensure `Runtime.addBinding` is registered on the **same target** where the observer runs (already done in `installScoresInTargets` per-target probe).
 4. Revisit the post-install **`waitSnapshot` 3s** requirement: once the observer arms, the injected script calls `snapshot()` immediately; empty history should succeed without an extra wait. Prefer treating successful arm (`"ok"`) as sufficient when the initial snapshot is empty, or extend snapshot wait to a fraction of the same 60s budget (only if binding delivery can lag).
-5. Update `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` to state **60s** payouts-block wait and explicitly that polling runs in the **Spribe game frame** (CDP target), not the casino top document.
+5. Update `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` to state **60s** payouts-block wait and explicitly that polling runs in the **Spribe game frame** (CDP target), not the casino top document.
 6. Optional hardening: extend `aviatorTargetURL` with an explicit `spribegaming` hostname prefix rule if future hosts drop the `/aviator` path segment (today `aviator-next.spribegaming114.click` matches via `spribe`).
 
 **Alternatives**:
 
-- **Background installer**: Mark `entry=ready` after `EnterAviator`, install scores observer asynchronously; refuse `game scores` until `scores.installed`. Reduces startup blast radius but changes the meaning of “ready” relative to 022 unless spec is amended.
+- **Background installer**: Mark `entry=ready` after `EnterAviator`, install scores observer asynchronously; refuse `game scores` until `scores.installed`. Reduces startup blast radius but changes the meaning of “ready” relative to 023 unless spec is amended.
 - **In-page poll only**: Long `setInterval` in injected JS instead of Go loop — harder to cancel on worker shutdown and duplicates logic; Go loop is already correct shape.
 
 **Files likely to change**:
 
 - `internal/worker/scores.go` (budget, optional `waitSnapshot` tuning)
 - `internal/worker/run.go` (only if error handling policy changes — not required for timeout fix)
-- `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md`
+- `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md`
 - `tests/integration/onewin_helpers_test.go` (stand-in delay hook for late `.payouts-block`)
 - `tests/integration/onewin_start_test.go` or new `scores_observer_delay_test.go`
 

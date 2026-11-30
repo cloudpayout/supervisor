@@ -16,14 +16,14 @@ Live **`supervisor game scores`** can respond on the socket (`aviator not ready`
         └── OOPIF child aviator-next.spribegaming*.click  ← .payouts-block / .payout
 ```
 
-- **DOM contract (022):** `.payouts-block` → children `.payout` (text = multiplier, DOM order oldest→newest).
+- **DOM contract (023):** `.payouts-block` → children `.payout` (text = multiplier, DOM order oldest→newest).
 - **Not** on the 1win document. Play URLs like `…/casino/play/v_spribe:aviator` must **`aviator_match=false`** for `aviatorTargetURL` — that is correct.
 
 ## Why `entry=ready` can succeed while scores fail
 
 Spec **007** entry waits for **shell** readiness (`aviatorReadyEvaluate`: loader / `app-root` / canvas), optional child-frame probes, and periodic `gameReadyInAviatorTargets`. The worker can mark **`entry=ready`** when the casino shell is up **without** ever holding a stable Spribe target or a scores snapshot.
 
-Scores (022) require reading the strip in the **game document**, not the 1win chrome.
+Scores (023) require reading the strip in the **game document**, not the 1win chrome.
 
 ## What `chromedp.Targets` returns on a failing live run
 
@@ -102,7 +102,7 @@ Integration tests in `tests/integration/game_scores_*` prove CLI + socket on sta
 
 ## Related specs and bugs
 
-- Feature: `specs/022-historical-scores-for-aviator/` (contracts: `aviator-scores-binding.md`, `scores-socket.md`)
+- Feature: `specs/023-historical-scores-for-aviator/` (contracts: `aviator-scores-binding.md`, `scores-socket.md`)
 - Bugs: `historical-scores-error` (target poll), `-3` (per-target listen), `-4` (ready vs binding), `-5` (debug), **`-6`/future** if attach still missing after frame tree
 - Casino iframe flags: `specs/004-open-onewin-page` / `internal/browser/chromedp.go`
 

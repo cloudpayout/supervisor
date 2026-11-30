@@ -82,7 +82,7 @@ Project skill capturing reason (3): `.cursor/skills/aviator-oopif-scores-read/`.
 - `internal/worker/capture.go`
 - `internal/worker/scores_snapshot_test.go`, `scores_request_test.go`, `scores_debug_test.go`
 - `tests/unit/game_scores_test.go` (socket no-snapshot fast path)
-- Optional: `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (read path: targets + frame tree)
+- Optional: `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (read path: targets + frame tree)
 - `.cursor/skills/aviator-oopif-scores-read/` (operational knowledge)
 
 **Tests to add or update:**

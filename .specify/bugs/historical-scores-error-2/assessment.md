@@ -76,7 +76,7 @@ Confidence: **high** for gating logic; **medium** for which of timeout vs snapsh
 **Files likely to change**:
 
 - `internal/worker/scores.go` (bootstrap JS, install loop, snapshot wait policy)
-- `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (document bootstrap + child observation)
+- `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (document bootstrap + child observation)
 - `tests/integration/onewin_helpers_test.go` (delayed block / delayed `.payout` children)
 - `tests/integration/game_scores_delay_test.go` or new test file
 

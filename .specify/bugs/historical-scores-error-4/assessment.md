@@ -82,7 +82,7 @@ The startup gate treats “binding snapshot received” as the definition of `en
 
 - `internal/worker/run.go`
 - `internal/worker/scores.go`
-- `specs/022-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (ready is 007 entry; scores read is evaluate-at-call)
+- `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (ready is 007 entry; scores read is evaluate-at-call)
 - `tests/integration/game_scores_delay_test.go`
 
 **Tests to add or update**:

@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feature/historical-scores`
 
-**Feature Directory**: `specs/022-historical-scores-for-aviator`
+**Feature Directory**: `specs/023-historical-scores-for-aviator`
 
 **Created**: 2026-11-29
 
@@ -10,7 +10,7 @@
 
 **Input**: User description: "new command 'game' and a subcommand 'scores' that will print to stdout all scores the aviator game has reached up to that moment" (assessment slug: `historical-scores-for-aviator`)
 
-This feature **adds** operator commands under `game`; it does not change `start`, `status`, `stop`, `screenshot`, `watch`, or `logs` except where this spec explicitly amends help or root command discovery.
+This feature **adds** operator commands under `game`; it does not change `start`, `status`, `stop`, `screenshot`, `html`, `watch`, or `logs` except where this spec explicitly amends help or root command discovery.
 
 ## Clarifications
 

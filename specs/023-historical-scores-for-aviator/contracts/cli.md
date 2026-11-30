@@ -1,6 +1,6 @@
-# CLI Contract: supervisor game scores (022)
+# CLI Contract: supervisor game scores (023)
 
-**Version**: v22 (022-historical-scores-for-aviator) — adds `game` / `game scores`; does not change [002](../../002-status-stop-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [018](../../018-instance-watch/contracts/cli.md), or [019](../../019-session-data/contracts/cli.md).
+**Version**: v23 (023-historical-scores-for-aviator) — adds `game` / `game scores`; does not change [002](../../002-status-stop-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [018](../../018-instance-watch/contracts/cli.md), [019](../../019-session-data/contracts/cli.md), [021](../../021-watch-subcommands-stop-and-ls/contracts/cli.md), or [022](../../022-html-command/contracts/cli.md).
 
 **Binary**: `supervisor`
 
@@ -10,7 +10,7 @@
 
 ## Delta summary
 
-| Command | Before | v22 |
+| Command | Before | v23 |
 |---------|--------|-----|
 | `game` | Absent | **New** parent command group |
 | `game scores` | Absent | **New** subcommand. Required `<instance-id>` |
@@ -57,7 +57,7 @@ supervisor game scores <instance-id>
 
 Root `supervisor help` lists `game` with a short description of game-specific operator actions.
 
-## Exit codes (v22 delta)
+## Exit codes (v23 delta)
 
 | Code | Meaning |
 |------|---------|

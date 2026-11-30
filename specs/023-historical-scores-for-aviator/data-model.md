@@ -1,4 +1,4 @@
-# Data Model: Historical Aviator Scores (022)
+# Data Model: Historical Aviator Scores (023)
 
 Operator-visible entities and in-process state. **No registry schema change** (`schema_version` stays **1**).
 

@@ -1,6 +1,6 @@
-# Internal Contract: Scores on the Capture Socket (022)
+# Internal Contract: Scores on the Capture Socket (023)
 
-Not an operator interface. Extends [003 capture-socket](../../003-screenshot-cli/contracts/capture-socket.md) and [018 watch-socket](../../018-instance-watch/contracts/watch-socket.md). `CAPTURE`, `WATCH <fps>`, `WATCH_STATUS`, and `WATCH_STOP` are unchanged.
+Not an operator interface. Extends [003 capture-socket](../../003-screenshot-cli/contracts/capture-socket.md), [018 watch-socket](../../018-instance-watch/contracts/watch-socket.md), and [022 HTML_SAVE](../../022-html-command/contracts/capture-socket.md). `CAPTURE`, `HTML_SAVE`, `WATCH <fps>`, `WATCH_STATUS`, and `WATCH_STOP` are unchanged.
 
 **Transport**: same Unix domain socket `{XDG state}/supervisor/sockets/<instance-id>.sock`
 

@@ -19,7 +19,7 @@ const maxBundle = 64 << 20
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G'}
 
-// CaptureHandlers serves CAPTURE, SCORES, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022).
+// CaptureHandlers serves CAPTURE, SCORES, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022, 023).
 type CaptureHandlers struct {
 	Capture  func(context.Context) ([]byte, error)
 	Scores   func() ([]byte, error)
