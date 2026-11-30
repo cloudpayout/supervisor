@@ -15,15 +15,17 @@ import (
 )
 
 const maxPNG = 32 << 20
+const maxBundle = 64 << 20
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G'}
 
-// CaptureHandlers serves CAPTURE, SCORES, and optional WATCH on one unix socket (003, 018, 022).
+// CaptureHandlers serves CAPTURE, SCORES, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022).
 type CaptureHandlers struct {
-	Capture func(context.Context) ([]byte, error)
-	Scores  func() ([]byte, error)
-	Watch   func(conn net.Conn, fps int)
-	Gate    *WatchGate
+	Capture  func(context.Context) ([]byte, error)
+	Scores   func() ([]byte, error)
+	HTMLSave func(context.Context) ([]byte, error)
+	Watch    func(conn net.Conn, fps int)
+	Gate     *WatchGate
 }
 
 // ServeCapture listens on a Unix socket and serves CAPTURE and WATCH requests.
@@ -62,11 +64,11 @@ func ServeCapture(ctx context.Context, socketPath string, h CaptureHandlers) err
 			}
 			return err
 		}
-		go serveSocketConn(conn, &mu, capture, h.Scores, h.Watch, h.Gate) // mu: CAPTURE only
+		go serveSocketConn(conn, &mu, capture, h.Scores, h.HTMLSave, h.Watch, h.Gate) // mu: CAPTURE, HTML_SAVE
 	}
 }
 
-func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
+func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), htmlSave func(context.Context) ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
 	br := bufio.NewReader(conn)
 	line, err := br.ReadString('\n')
 	if err != nil {
@@ -80,6 +82,10 @@ func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context
 	}
 	if trim == "SCORES" {
 		serveScoresConn(conn, scores)
+		return
+	}
+	if trim == "HTML_SAVE" {
+		serveHTMLSaveConn(conn, mu, htmlSave)
 		return
 	}
 	if trim == "WATCH_STATUS" {
@@ -146,6 +152,30 @@ func serveScoresConn(conn net.Conn, scores func() ([]byte, error)) {
 	_, _ = conn.Write(body)
 }
 
+func serveHTMLSaveConn(conn net.Conn, mu *sync.Mutex, htmlSave func(context.Context) ([]byte, error)) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(14 * time.Second))
+	if htmlSave == nil {
+		fmt.Fprintf(conn, "ERR html unavailable\n")
+		return
+	}
+	mu.Lock()
+	payload, err := htmlSave(context.Background())
+	mu.Unlock()
+	if err != nil {
+		fmt.Fprintf(conn, "ERR %s\n", oneLine(err.Error()))
+		return
+	}
+	if len(payload) == 0 || len(payload) > maxBundle {
+		fmt.Fprintf(conn, "ERR bundle too large\n")
+		return
+	}
+	if _, err := fmt.Fprintf(conn, "OK %d\n", len(payload)); err != nil {
+		return
+	}
+	_, _ = conn.Write(payload)
+}
+
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
@@ -185,6 +215,32 @@ func ReadCaptureResponse(r io.Reader) ([]byte, error) {
 	}
 	if !bytes.HasPrefix(buf, pngMagic) {
 		return nil, fmt.Errorf("payload is not a PNG")
+	}
+	return buf, nil
+}
+
+// ReadBundleResponse reads an HTML_SAVE OK payload or an ERR line (022).
+func ReadBundleResponse(r io.Reader) ([]byte, error) {
+	br := bufio.NewReader(r)
+	line, err := br.ReadString('\n')
+	if err != nil {
+		return nil, err
+	}
+	line = strings.TrimRight(line, "\r\n")
+	if strings.HasPrefix(line, "ERR ") || line == "ERR" {
+		reason := strings.TrimPrefix(line, "ERR")
+		return nil, fmt.Errorf("%s", strings.TrimSpace(reason))
+	}
+	if !strings.HasPrefix(line, "OK ") {
+		return nil, fmt.Errorf("bad response")
+	}
+	var n int
+	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n < 0 || n > maxBundle {
+		return nil, fmt.Errorf("bad response")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(br, buf); err != nil {
+		return nil, err
 	}
 	return buf, nil
 }

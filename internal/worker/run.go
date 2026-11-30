@@ -160,6 +160,12 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			Scores: func() ([]byte, error) {
 				return scores.RequestSnapshot(taskCtx)
 			},
+			HTMLSave: func(context.Context) ([]byte, error) {
+				// Child of taskCtx: this timeout does not close the browser (022 FR-007, FR-012).
+				saveCtx, cancel := context.WithTimeout(taskCtx, 12*time.Second)
+				defer cancel()
+				return CollectHTMLBundle(saveCtx)
+			},
 			Watch: func(conn net.Conn, fps int) {
 				// 018 FR-004: loopback MJPEG until CLI disconnect or worker shutdown.
 				RunWatchSession(conn, taskCtx, nil, fps, &watchGate)
