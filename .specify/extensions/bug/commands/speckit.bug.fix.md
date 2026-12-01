@@ -34,7 +34,7 @@ Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and brie
 ## Prerequisites
 
 - `BUG_DIR/assessment.md` MUST exist. If it does not, stop and instruct the user to run `__SPECKIT_COMMAND_BUG_ASSESS__` first.
-- If `BUG_DIR/fix.md` already exists, ask the user whether to overwrite it before continuing (interactive mode) or refuse (automated mode).
+- If `BUG_DIR/fix.md` already exists, **do not overwrite it** and **do not refuse**. Append a `## Loop N` section.
 - Read `BUG_DIR/assessment.md` in full. Treat its **Proposed Remediation**, **Files likely to change**, **Tests to add or update**, and **Risks & Considerations** sections as the contract for this command.
 
 ## Pre-Execution Checks
@@ -85,7 +85,7 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
    - Make the code changes described by the preferred remediation. Stay within the files listed by the assessment unless newly discovered evidence requires expanding scope (in which case, log the expansion explicitly in the report).
    - Add or update the tests called out in the assessment so the bug cannot regress silently.
    - Keep the change minimal — do not refactor unrelated code, do not introduce dependencies that the assessment did not call for.
-   - If you discover the assessment was wrong (the proposed fix does not work, the root cause is elsewhere), STOP modifying code, document the new finding in the fix report under **Deviations from Assessment**, and recommend re-running `__SPECKIT_COMMAND_BUG_ASSESS__`.
+   - If you discover the assessment was wrong (the proposed fix does not work, the root cause is elsewhere), append a `## Loop N` section to `assessment.md` with the new hypothesis, record it under **Deviations from Assessment**, and **continue fixing on this slug**. Do not open a new bug directory.
 
 3. **Run local checks**
    - If the project has obvious test commands (e.g., `pytest`, `npm test`, `cargo test`), run the tests that exercise the changed paths. Capture pass/fail and key output.
@@ -183,6 +183,7 @@ Check if `.specify/extensions.yml` exists in the project root.
 ## Guardrails
 
 - Never modify files outside the project workspace.
-- Never edit `assessment.md` — it is the contract you are working against. Record disagreements in `fix.md` under **Deviations from Assessment**.
+- You MAY append a `## Loop N` section to `assessment.md` when the hypothesis is wrong. Do not rewrite the original body. Record disagreements in `fix.md` under **Deviations from Assessment**.
 - Never delete files unless the assessment explicitly required it.
-- Never overwrite an existing `fix.md` without confirmation.
+- Never overwrite an existing `fix.md`. Append `## Loop N` instead.
+- Never create a new bug slug or feature spec from this command.

@@ -11,6 +11,10 @@ metadata:
 
 Validate that the fix recorded by `/speckit-bug-fix` actually resolves the bug described by `/speckit-bug-assess`. The output is a verification report at `.specify/bugs/<slug>/test.md`.
 
+## Supervisor loop
+
+Stay on this slug. Follow `.specify/memory/workflow.md` (Bug loop). If `test.md` already exists, append `## Loop N`. If the result is not `verified`, append evidence to `assessment.md` and recommend `/speckit-bug-fix` on the **same** slug — never a new assessment folder or feature spec.
+
 ## User Input
 
 ```text
@@ -34,14 +38,14 @@ Resolve `BUG_SLUG` in this order, stopping at the first match:
    - **Interactive mode**: ask the user which bug to validate and list the candidates.
    - **Automated mode**: stop with an error listing the candidates. Do not guess.
 
-Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and briefly state in your reply which resolution path was used (explicit / from context / single candidate / asked).
+If the resolved slug ends in `-<digits>` and `.specify/bugs/<stem>/fix.md` exists, use `<stem>`. Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and briefly state in your reply which resolution path was used (explicit / from context / single candidate / asked).
 
 ## Prerequisites
 
 - `BUG_DIR/assessment.md` MUST exist.
-- `BUG_DIR/fix.md` MUST exist. If not, stop and instruct the user to run `/speckit-bug-fix` first.
-- If `BUG_DIR/test.md` already exists, ask the user whether to overwrite it (interactive mode) or refuse (automated mode).
-- Read both `assessment.md` and `fix.md` in full so you know:
+- `BUG_DIR/fix.md` MUST exist. If not, stop and instruct the user to run `/speckit-bug-fix` first on **this** slug.
+- If `BUG_DIR/test.md` already exists, **do not overwrite it** and **do not refuse**. Append a `## Loop N` section (N = 1 + existing Loop headings in `test.md`).
+- Read both `assessment.md` and `fix.md` in full, including Loop sections, so you know:
   - The original symptom and reproduction steps (from `assessment.md`).
   - The actual code changes and tests added (from `fix.md`).
 
@@ -107,7 +111,27 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
 
 4. **Write the verification report**
 
-   Write to `BUG_DIR/test.md` using this structure:
+   If the result is not `verified`, also append a `## Loop N` section to `assessment.md` with trigger `test failed`, the evidence, and (if known) an updated hypothesis. Set assessment **Status** to `open`. If the result is `verified`, set assessment **Status** to `verified`.
+
+   If `BUG_DIR/test.md` already exists, update **Result** and **Tested**, then append:
+
+   ```markdown
+   ## Loop N — <ISO 8601 date>
+
+   - **Result**: verified | partial | failed
+
+   ### Summary
+
+   <Does the bug still reproduce? Did this loop's fix hold?>
+
+   ### Checks Performed
+
+   | Check | Command / Action | Result | Notes |
+   |-------|------------------|--------|-------|
+   | Reproduction (post-fix) | <command or manual steps> | pass / fail / skipped / not-run | <short note> |
+   ```
+
+   Otherwise write to `BUG_DIR/test.md` using this structure:
 
    ```markdown
    # Bug Verification: <short title>
@@ -144,7 +168,7 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
    <One paragraph. Examples:>
    - "Close the bug — verified end-to-end."
    - "Hold — reproduction inconclusive; needs verification in staging."
-   - "Reopen — symptom still reproduces; rerun `/speckit-bug-assess`."
+   - "Loop — symptom still reproduces; appended evidence to assessment.md; next `/speckit-bug-fix slug=<BUG_SLUG>`."
    ```
 
 ## Mandatory Post-Execution Hooks
@@ -189,10 +213,11 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 - The slug and `BUG_DIR/test.md` path.
 - The result (`verified`, `partial`, `failed`).
-- If the result is `failed`, recommend re-running `/speckit-bug-assess` with the new evidence captured in `test.md`.
+- If the result is `failed` or `partial`, recommend `/speckit-bug-fix slug=<BUG_SLUG>` on the **same** slug (assessment already has the new Loop evidence). Do not recommend a new assess directory or a feature spec.
 
 ## Guardrails
 
 - This command MUST NOT modify source code. It only runs checks and writes inside `.specify/bugs/<slug>/`.
-- Never overwrite an existing `test.md` without confirmation.
+- Never overwrite an existing `test.md`. Append `## Loop N` instead.
+- Never create a new bug slug or feature spec from this command.
 - Never mark a fix as `verified` based on tests alone if the original assessment listed a reproduction that you did not actually exercise — downgrade to `partial` and say so.

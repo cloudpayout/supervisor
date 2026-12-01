@@ -1,25 +1,33 @@
-<!--
-Sync Impact Report
-- Version change: 1.1.0 → 1.2.0
-- Modified principles:
-  - V. Named Casinos and Games Only: removed the obligation that every casino has games that can be run. A casino MAY be explicitly supported before any of its games can be run.
-- Added sections: none
-- Removed sections: none
-- Follow-up TODOs: none
--->
-
 # Cloudpayout Supervisor Constitution
 
 ## Core Principles
 
 ### I. Spec Before Implementation
 
-Every behavior change MUST be recorded in a Spec Kit feature spec, plan, and
-task list before implementation starts. Code that lands MUST cite the spec
-scenario or task it satisfies. A change with no spec trace MUST NOT merge.
+Product behavior that operators can observe MUST have a Spec Kit trace
+before the change merges.
 
-Rationale: Spec Kit was adopted as the delivery process before any application
-code existed. Specs are the source of truth for what Supervisor does.
+- **New operator-visible behavior** (a new command, casino, game, protocol,
+  or session lifecycle) MUST be specified, planned, and tasked in a Spec Kit
+  feature directory before implementation starts, then implemented from that
+  task list.
+- **A follow-up that stays inside an existing feature** MUST update that
+  feature's spec and tasks, and the plan if design changes. It MUST NOT open
+  a new numbered feature directory.
+- **A defect, test failure, CI break, or operator-visible bug** MUST use
+  the bug extension on **one** slug. It MUST NOT open a new feature spec.
+  It MUST NOT open a second bug directory for the same problem. Loop
+  assess → fix → test on that slug until verification records `verified`.
+  A new feature spec is allowed only when the fix is new operator-visible
+  behavior that no existing spec covers.
+- **Non-product edits** (docs, comments, skills, constitution, and CI
+  plumbing that does not change operator behavior) have no spec requirement.
+
+Code that lands MUST cite the spec scenario, task, or bug slug it satisfies.
+A product behavior change with no spec or bug trace MUST NOT merge.
+
+Rationale: Specs remain the source of truth for what Supervisor does. The
+full cycle is for new behavior, not for every diff.
 
 ### II. CLI as the Operator Interface
 
@@ -75,12 +83,36 @@ unambiguous. `onewin` is an identifier. `1win.com` is a URL.
 
 ## Delivery Workflow
 
-- Feature work MUST follow Spec Kit in order: specify, plan, tasks, then
-  implement. Clarify and checklist steps MUST be used when a spec is ambiguous
-  or a review needs a feature-specific checklist.
+Command choice MUST follow `.specify/memory/workflow.md`.
+
+- **Feature** (new operator-visible behavior) MUST follow Spec Kit in order:
+  specify, plan, tasks, then implement.
+- **Uncertain idea**: the assess pipeline is opt-in. It MUST be used only
+  when the idea might be killed or still needs evidence. A go verdict hands
+  off to specify. Assess MUST NOT run for a change already decided.
+- **Bug**: work MUST use the bug extension under one
+  `.specify/bugs/<slug>/` directory and MUST follow the Bug loop in
+  `.specify/memory/workflow.md`. Assess once (or append a `## Loop`
+  section). Then fix and test. If verification is not `verified`, append
+  evidence to the same files and fix again. A numbered suffix (`-2`,
+  `-3`) or a new feature spec MUST NOT be created to continue the work.
+- **Clarify** MUST run when the spec still contains `[NEEDS CLARIFICATION]`.
+  It MUST NOT run as a default step otherwise.
+- **Checklist** MUST run only when a review needs a feature-specific checklist.
+- **Analyze** MUST run only when spec, plan, and tasks may be inconsistent.
+- **Converge** MUST run only after implement when remaining gaps are
+  suspected. It MUST NOT be a default closing step.
+- A plan MUST NOT add `research.md` when there are no alternatives or
+  unresolved unknowns (fold the choice into Technical Context).
+- A plan MUST NOT add `data-model.md` when no entities or registry fields
+  change.
+- `contracts/` MUST contain only new or changed operator, socket, or binding
+  interfaces, preferably one file per interface.
+- A plan MUST NOT add `quickstart.md` when default tests already prove the
+  feature.
 - A review MUST block a change that violates a MUST principle in this
-  constitution. The spec, plan, or tasks MUST change to comply. The principle
-  MUST NOT be reinterpreted to fit the change.
+  constitution. The spec, plan, tasks, or bug report MUST change to comply.
+  The principle MUST NOT be reinterpreted to fit the change.
 - Automated tests MUST cover CLI start, status, and stop, and the session
   lifecycle those commands control, before that behavior is complete.
 - Default tests MUST run without a live casino site. A check that drives a
@@ -90,7 +122,9 @@ unambiguous. `onewin` is an identifier. `1win.com` is a URL.
 
 This constitution supersedes informal practice, README wording, and examples
 left in Spec Kit templates. Templates are read at runtime and MUST NOT be
-edited to carry principle changes.
+edited to carry principle changes. Runtime command choice lives in
+`.specify/memory/workflow.md` and MUST stay consistent with this Delivery
+Workflow.
 
 Amendments MUST be made in `.specify/memory/constitution.md` and MUST bump
 **Version** using semantic versioning:
@@ -108,4 +142,4 @@ Plans, tasks, and reviews MUST check compliance with this constitution. A MUST
 violation is a blocking defect. Extra complexity beyond these principles MUST
 be justified in the feature plan.
 
-**Version**: 1.2.0 | **Ratified**: 2026-10-29 | **Last Amended**: 2026-11-15
+**Version**: 1.3.0 | **Ratified**: 2026-10-29 | **Last Amended**: 2026-12-01

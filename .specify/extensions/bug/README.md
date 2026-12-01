@@ -1,6 +1,6 @@
 # Bug Triage Workflow Extension
 
-A three-step bug triage workflow for Spec Kit: assess, fix, and validate. Each bug lives in its own directory under `.specify/bugs/<slug>/`, with one Markdown report per stage.
+A three-step bug triage workflow for Spec Kit: assess, fix, and validate. Each **problem** lives in **one** directory under `.specify/bugs/<slug>/`. Supervisor loops that directory until verification is `verified` (see `.specify/memory/workflow.md`). Do not open a new feature spec or a second bug folder to continue the same failure.
 
 ## Overview
 
@@ -33,7 +33,7 @@ A *slug* is the per-bug directory name under `.specify/bugs/`. It is the only ha
 
 - **User-provided**: any shape the user wants, normalized to lowercase kebab-case (e.g. `login-timeout`, `cve-2026-001`, `oauth-redirect-500`). The slug is preserved verbatim after normalization — no timestamps or numbers are appended automatically.
 - **Asked for**: in interactive use, `speckit.bug.assess` asks for a slug when none is supplied, suggesting a kebab-case default derived from the bug summary.
-- **Automated**: when no human is available to answer, the agent generates a slug itself. The generated slug **MUST** produce a unique directory — if `.specify/bugs/<slug>/` already exists, the agent appends the shortest disambiguating suffix needed (`-2`, `-3`, …) or a short date (`-20260605`). Existing bug directories are never overwritten.
+- **Automated**: generate a slug from the summary. If that directory already exists, **reuse it** and append a `## Loop N` section. Never append `-2`, `-3`, or a date. Match an existing assessment first when the symptom, failing test, or error is the same.
 
 ## Installation
 
@@ -66,13 +66,17 @@ specify extension enable bug
 
 # 4. Validate the fix
 /speckit.bug.test slug=callback-token
+
+# 5. If not verified, stay on the same slug: append evidence, fix, test again
+/speckit.bug.fix slug=callback-token
+/speckit.bug.test slug=callback-token
 ```
 
 ## Guardrails
 
 - `speckit.bug.assess` and `speckit.bug.test` **never modify source code**. They read the repository and write only inside `.specify/bugs/<slug>/`.
 - `speckit.bug.fix` is the only command that edits source code, and it stays within the files listed in the assessment unless new evidence requires expanding scope (which is logged in `fix.md` under **Deviations from Assessment**).
-- None of the commands overwrite an existing report file without explicit confirmation; in automated mode they refuse and pick a new unique slug instead.
+- None of the commands overwrite an existing report file. They append a `## Loop N` section on the same slug. Automated mode MUST NOT pick a new unique slug.
 - Verdicts and verification results are never over-claimed: a reproduction that was not actually performed is reported as `partial` or `not-run`, not `verified`.
 
 ## Hooks

@@ -11,6 +11,10 @@ metadata:
 
 Triage a bug report against the current codebase: understand the symptom, locate the suspected root cause, judge severity, and propose a remediation. The output is a single assessment file at `.specify/bugs/<slug>/assessment.md` that downstream commands (`/speckit-bug-fix`, `/speckit-bug-test`) consume.
 
+## Supervisor loop
+
+This project loops **one** assessment until the bug is verified. Follow `.specify/memory/workflow.md` (Bug loop). Do not open a feature spec. Do not mint `<slug>-2`. If `assessment.md` already exists for this problem, append `## Loop N` instead of creating a directory.
+
 ## User Input
 
 ```text
@@ -27,18 +31,19 @@ If both a URL and text are present, fetch the URL and merge its content with the
 
 ## Slug Resolution
 
-Each bug gets its own directory under `.specify/bugs/<slug>/`. Resolve the slug in this order:
+Each **problem** gets one directory under `.specify/bugs/<slug>/`. Resolve the slug in this order. Never append `-2`, `-3`, a date, or any suffix to avoid a collision.
 
-1. **User-provided slug**: If the user explicitly passes a slug (e.g., `slug=login-timeout`, `--slug login-timeout`, or just an obvious slug-like token), use it verbatim after normalization (lowercase, hyphen-separated, no spaces, no special characters other than `-` and digits). Preserve the shape the user asked for — do not append timestamps or numbers.
-2. **Interactive mode** (a human is driving): If no slug was provided, **ask the user** for one and wait for the answer before continuing. Suggest a 2–4 word kebab-case candidate derived from the bug summary as a default.
-3. **Automated / non-interactive mode** (no human to ask): Generate a concise slug yourself from the bug summary (2–4 kebab-case words, e.g. `login-timeout-500`). The generated slug **MUST** produce a unique directory — if `.specify/bugs/<slug>/` already exists, append the shortest disambiguating suffix needed (`-2`, `-3`, …) or a short ISO-style date (`-20260605`) to make it unique. Never overwrite an existing bug directory.
+1. **Match an existing assessment first.** List `.specify/bugs/*/assessment.md`. Reuse a slug when the new report is the same symptom, failing test, error string, or operator report (including a follow-on after a failed fix). If several match, use the directory whose name has no trailing `-<digits>`. If the candidate slug ends in `-<digits>` and `.specify/bugs/<stem>/assessment.md` exists, use `<stem>`.
+2. **User-provided slug**: If the user explicitly passes a slug (e.g. `slug=login-timeout`, `--slug login-timeout`, or just an obvious slug-like token), normalize it (lowercase, hyphen-separated, no spaces, no special characters other than `-` and digits), then apply step 1 to that value. Preserve the stem the user asked for — do not append timestamps or numbers.
+3. **Interactive mode** (a human is driving): If no slug was provided and no existing assessment matches, **ask the user** for one and wait. Suggest a 2–4 word kebab-case candidate derived from the bug summary, and list any close existing slugs.
+4. **Automated / non-interactive mode**: Generate a concise slug from the bug summary (2–4 kebab-case words, e.g. `login-timeout`). If `.specify/bugs/<slug>/` already exists, **reuse it**. Do not invent a unique suffix.
 
 After resolution, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`.
 
 ## Prerequisites
 
 - Ensure the directory `.specify/bugs/<BUG_SLUG>/` (i.e., `BUG_DIR`) exists, creating it (including any missing parents) if necessary. Use whatever mechanism is appropriate for the current environment.
-- If `BUG_DIR/assessment.md` already exists, ask the user whether to overwrite it before continuing (in interactive mode); in automated mode, refuse and pick a new unique slug instead.
+- If `BUG_DIR/assessment.md` already exists, **do not overwrite it** and **do not pick a new slug**. Append a `## Loop N` section (see Execution). Update the header **Status** (`open`) and **Updated** (ISO 8601 date).
 
 ## Safety When Fetching URLs
 
@@ -141,15 +146,45 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
    - Call out tests that should exist or be added to lock the fix in.
    - Flag risks: API breakage, migrations, performance, security, observability.
 
-6. **Write the assessment file**
+6. **Write or loop the assessment file**
 
-   Write to `BUG_DIR/assessment.md` using this structure:
+   If `BUG_DIR/assessment.md` **already exists**, do not replace the original body. Count existing `## Loop` headings. Let `N` be that count plus one. Update the header **Status** to `open` and **Updated** to now. Append:
+
+   ```markdown
+   ## Loop N — <ISO 8601 date>
+
+   - **Trigger**: new report | test failed | hypothesis changed
+   - **Source**: <URL or "pasted text">
+
+   ### Evidence
+
+   <Quoted/condensed new report, test failure, or CI log.>
+
+   ### Updated Root Cause Hypothesis
+
+   <One paragraph. State confidence: high / medium / low.>
+
+   ### Updated Remediation
+
+   **Preferred**: <what to try on this loop.>
+
+   **Files likely to change**:
+   - `path/to/file.go`
+
+   **Tests to add or update**:
+   - <test description>
+   ```
+
+   Then skip the first-write template below.
+
+   If `assessment.md` does **not** exist, write to `BUG_DIR/assessment.md` using this structure:
 
    ```markdown
    # Bug Assessment: <short title>
 
    - **Slug**: <BUG_SLUG>
    - **Created**: <ISO 8601 date>
+   - **Status**: open
    - **Source**: <URL or "pasted text">
    - **Verdict**: valid | likely valid, needs reproduction | invalid
    - **Severity**: critical | high | medium | low
@@ -248,11 +283,14 @@ Check if `.specify/extensions.yml` exists in the project root.
 - The slug used and whether it was user-provided, asked-for, or auto-generated. State it on its own line (e.g. `Slug: <BUG_SLUG>`) so it is easy to spot — downstream commands in the same session may reuse it from context without re-prompting.
 - The path `.specify/bugs/<BUG_SLUG>/assessment.md`.
 - The verdict and severity.
-- The next suggested step: `/speckit-bug-fix slug=<BUG_SLUG>`.
+- Whether this run created the assessment or appended `## Loop N`.
+- The next suggested step: `/speckit-bug-fix slug=<BUG_SLUG>` (same slug; never a new spec or a new bug folder).
 
 ## Guardrails
 
 - Never modify source files during assessment — this command only reads and writes inside `.specify/bugs/<slug>/`.
 - Never invent reproduction steps or file paths that are not supported by either the report or the codebase.
-- Never overwrite an existing `assessment.md` without confirmation.
+- Never overwrite an existing `assessment.md`. Append `## Loop N` instead.
+- Never create `<slug>-2` (or any uniqueness suffix) for this problem.
+- Never open a feature spec to address a defect, test failure, or CI break.
 - If the bug report cannot be understood at all (empty, unrelated, spam), set verdict to `invalid` with a clear reason and stop.

@@ -35,7 +35,7 @@ Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and brie
 
 - `BUG_DIR/assessment.md` MUST exist.
 - `BUG_DIR/fix.md` MUST exist. If not, stop and instruct the user to run `__SPECKIT_COMMAND_BUG_FIX__` first.
-- If `BUG_DIR/test.md` already exists, ask the user whether to overwrite it (interactive mode) or refuse (automated mode).
+- If `BUG_DIR/test.md` already exists, **do not overwrite it** and **do not refuse**. Append a `## Loop N` section.
 - Read both `assessment.md` and `fix.md` in full so you know:
   - The original symptom and reproduction steps (from `assessment.md`).
   - The actual code changes and tests added (from `fix.md`).
@@ -139,7 +139,7 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
    <One paragraph. Examples:>
    - "Close the bug — verified end-to-end."
    - "Hold — reproduction inconclusive; needs verification in staging."
-   - "Reopen — symptom still reproduces; rerun `__SPECKIT_COMMAND_BUG_ASSESS__`."
+   - "Loop — symptom still reproduces; appended evidence to assessment.md; next `__SPECKIT_COMMAND_BUG_FIX__` on this slug."
    ```
 
 ## Mandatory Post-Execution Hooks
@@ -184,10 +184,11 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 - The slug and `BUG_DIR/test.md` path.
 - The result (`verified`, `partial`, `failed`).
-- If the result is `failed`, recommend re-running `__SPECKIT_COMMAND_BUG_ASSESS__` with the new evidence captured in `test.md`.
+- If the result is `failed` or `partial`, recommend `__SPECKIT_COMMAND_BUG_FIX__` on the **same** slug. Do not recommend a new assess directory or a feature spec.
 
 ## Guardrails
 
 - This command MUST NOT modify source code. It only runs checks and writes inside `.specify/bugs/<slug>/`.
-- Never overwrite an existing `test.md` without confirmation.
+- Never overwrite an existing `test.md`. Append `## Loop N` instead.
+- Never create a new bug slug or feature spec from this command.
 - Never mark a fix as `verified` based on tests alone if the original assessment listed a reproduction that you did not actually exercise — downgrade to `partial` and say so.

@@ -26,14 +26,14 @@ Each bug gets its own directory under `.specify/bugs/<slug>/`. Resolve the slug 
 
 1. **User-provided slug**: If the user explicitly passes a slug (e.g., `slug=login-timeout`, `--slug login-timeout`, or just an obvious slug-like token), use it verbatim after normalization (lowercase, hyphen-separated, no spaces, no special characters other than `-` and digits). Preserve the shape the user asked for — do not append timestamps or numbers.
 2. **Interactive mode** (a human is driving): If no slug was provided, **ask the user** for one and wait for the answer before continuing. Suggest a 2–4 word kebab-case candidate derived from the bug summary as a default.
-3. **Automated / non-interactive mode** (no human to ask): Generate a concise slug yourself from the bug summary (2–4 kebab-case words, e.g. `login-timeout-500`). The generated slug **MUST** produce a unique directory — if `.specify/bugs/<slug>/` already exists, append the shortest disambiguating suffix needed (`-2`, `-3`, …) or a short ISO-style date (`-20260605`) to make it unique. Never overwrite an existing bug directory.
+3. **Automated / non-interactive mode** (no human to ask): Generate a concise slug from the bug summary (2–4 kebab-case words). If `.specify/bugs/<slug>/` already exists, **reuse it**. Never append `-2`, `-3`, or a date. Supervisor loops one assessment (`.specify/memory/workflow.md`). Match an existing assessment first when the symptom, failing test, or error is the same; if a candidate slug ends in `-<digits>` and the stem directory exists, use the stem.
 
 After resolution, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`.
 
 ## Prerequisites
 
 - Ensure the directory `.specify/bugs/<BUG_SLUG>/` (i.e., `BUG_DIR`) exists, creating it (including any missing parents) if necessary. Use whatever mechanism is appropriate for the current environment.
-- If `BUG_DIR/assessment.md` already exists, ask the user whether to overwrite it before continuing (in interactive mode); in automated mode, refuse and pick a new unique slug instead.
+- If `BUG_DIR/assessment.md` already exists, **do not overwrite it** and **do not pick a new slug**. Append a `## Loop N` section. Update the header **Status** (`open`) and **Updated** (ISO 8601 date).
 
 ## Safety When Fetching URLs
 
@@ -249,5 +249,7 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 - Never modify source files during assessment — this command only reads and writes inside `.specify/bugs/<slug>/`.
 - Never invent reproduction steps or file paths that are not supported by either the report or the codebase.
-- Never overwrite an existing `assessment.md` without confirmation.
+- Never overwrite an existing `assessment.md`. Append `## Loop N` instead.
+- Never create `<slug>-2` (or any uniqueness suffix) for this problem.
+- Never open a feature spec to address a defect, test failure, or CI break.
 - If the bug report cannot be understood at all (empty, unrelated, spam), set verdict to `invalid` with a clear reason and stop.

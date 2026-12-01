@@ -11,6 +11,10 @@ metadata:
 
 Apply the remediation that was proposed by `/speckit-bug-assess` and record the changes in a fix report at `.specify/bugs/<slug>/fix.md`. This command is **only** valid after an assessment exists for the given slug.
 
+## Supervisor loop
+
+Stay on this slug. Follow `.specify/memory/workflow.md` (Bug loop). If `fix.md` already exists, append `## Loop N`. If the assessment hypothesis was wrong, append `## Loop N` to `assessment.md` in this run and keep fixing — do not open a new bug folder or feature spec.
+
 ## User Input
 
 ```text
@@ -34,13 +38,13 @@ Resolve `BUG_SLUG` in this order, stopping at the first match:
    - **Interactive mode**: ask the user which bug to fix and list the candidates.
    - **Automated mode**: stop with an error listing the candidates. Do not guess.
 
-Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and briefly state in your reply which resolution path was used (explicit / from context / single candidate / asked).
+If the resolved slug ends in `-<digits>` and `.specify/bugs/<stem>/assessment.md` exists, use `<stem>`. Once resolved, set `BUG_SLUG` and `BUG_DIR = .specify/bugs/<BUG_SLUG>`, and briefly state in your reply which resolution path was used (explicit / from context / single candidate / asked).
 
 ## Prerequisites
 
-- `BUG_DIR/assessment.md` MUST exist. If it does not, stop and instruct the user to run `/speckit-bug-assess` first.
-- If `BUG_DIR/fix.md` already exists, ask the user whether to overwrite it before continuing (interactive mode) or refuse (automated mode).
-- Read `BUG_DIR/assessment.md` in full. Treat its **Proposed Remediation**, **Files likely to change**, **Tests to add or update**, and **Risks & Considerations** sections as the contract for this command.
+- `BUG_DIR/assessment.md` MUST exist. If it does not, stop and instruct the user to run `/speckit-bug-assess` first on **this** slug.
+- If `BUG_DIR/fix.md` already exists, **do not overwrite it** and **do not refuse**. Append a `## Loop N` section (N = 1 + existing Loop headings in `fix.md`).
+- Read `BUG_DIR/assessment.md` in full, including any `## Loop` sections. Treat the **latest** Proposed Remediation / Updated Remediation, files, tests, and risks as the contract. Also read `BUG_DIR/test.md` if present — a failed verification is evidence for this loop.
 
 ## Pre-Execution Checks
 
@@ -90,7 +94,7 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
    - Make the code changes described by the preferred remediation. Stay within the files listed by the assessment unless newly discovered evidence requires expanding scope (in which case, log the expansion explicitly in the report).
    - Add or update the tests called out in the assessment so the bug cannot regress silently.
    - Keep the change minimal — do not refactor unrelated code, do not introduce dependencies that the assessment did not call for.
-   - If you discover the assessment was wrong (the proposed fix does not work, the root cause is elsewhere), STOP modifying code, document the new finding in the fix report under **Deviations from Assessment**, and recommend re-running `/speckit-bug-assess`.
+   - If you discover the assessment was wrong (the proposed fix does not work, the root cause is elsewhere), append a `## Loop N` section to `assessment.md` with the new hypothesis and remediation, record it under **Deviations from Assessment** in `fix.md`, and **continue fixing on this slug**. Do not recommend a new `/speckit-bug-assess` directory.
 
 3. **Run local checks**
    - If the project has obvious test commands (e.g., `pytest`, `npm test`, `cargo test`), run the tests that exercise the changed paths. Capture pass/fail and key output.
@@ -98,7 +102,31 @@ By this point `BUG_SLUG` and `BUG_DIR` have been resolved, so a hook command run
 
 4. **Write the fix report**
 
-   Write to `BUG_DIR/fix.md` using this structure:
+   If `BUG_DIR/fix.md` already exists, update **Status** and **Fixed**, then append:
+
+   ```markdown
+   ## Loop N — <ISO 8601 date>
+
+   ### Summary
+
+   <What this loop changed.>
+
+   ### Changes
+
+   | File | Change | Notes |
+   |------|--------|-------|
+   | `path/to/file.go` | <added / modified / removed> | <short note> |
+
+   ### Local Verification
+
+   - Commands run: `<command>` → <result, brief>
+
+   ### Deviations from Assessment
+
+   <Empty if none.>
+   ```
+
+   Otherwise write to `BUG_DIR/fix.md` using this structure:
 
    ```markdown
    # Bug Fix: <short title>
@@ -183,11 +211,12 @@ Check if `.specify/extensions.yml` exists in the project root.
 
 - The slug and `BUG_DIR/fix.md` path.
 - The status (`applied`, `partial`, `not-applied`).
-- The next suggested step: `/speckit-bug-test slug=<BUG_SLUG>`.
+- The next suggested step: `/speckit-bug-test slug=<BUG_SLUG>` (same slug).
 
 ## Guardrails
 
 - Never modify files outside the project workspace.
-- Never edit `assessment.md` — it is the contract you are working against. Record disagreements in `fix.md` under **Deviations from Assessment**.
+- You MAY append a `## Loop N` section to `assessment.md` when the hypothesis is wrong. Do not rewrite the original body. Record disagreements in `fix.md` under **Deviations from Assessment**.
 - Never delete files unless the assessment explicitly required it.
-- Never overwrite an existing `fix.md` without confirmation.
+- Never overwrite an existing `fix.md`. Append `## Loop N` instead.
+- Never create a new bug slug or feature spec from this command.
