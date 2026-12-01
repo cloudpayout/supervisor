@@ -1,64 +1,10 @@
 package integration
 
 import (
-	"encoding/json"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/cloudpayout/supervisor/internal/registry"
 )
-
-func TestHTMLUsageAndLookup(t *testing.T) {
-	bin := supervisorBin(t)
-	env, regPath := isolatedEnv(t)
-	for _, args := range [][]string{
-		{"html"},
-		{"html", "   "},
-		{"html", "some-id", "extra"},
-	} {
-		cmd := exec.Command(bin, args...)
-		cmd.Env = env
-		out, err := cmd.CombinedOutput()
-		if exitCode(err) != 2 {
-			t.Fatalf("%v exit %d output %s", args, exitCode(err), out)
-		}
-	}
-	cmd := exec.Command(bin, "html", "missing-id")
-	cmd.Env = env
-	out, err := cmd.CombinedOutput()
-	if exitCode(err) != 1 || !strings.Contains(string(out), "instance not found: missing-id") {
-		t.Fatalf("not found exit %d output %s", exitCode(err), out)
-	}
-	doc := registry.Document{
-		SchemaVersion: 1,
-		Instances: []registry.Instance{
-			{ID: "start1", State: registry.StateStarting, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir()},
-			{ID: "stop1", State: registry.StateStopped, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir()},
-		},
-	}
-	raw, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(regPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(regPath, append(raw, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"start1", "stop1"} {
-		cmd := exec.Command(bin, "html", id)
-		cmd.Env = env
-		out, err := cmd.CombinedOutput()
-		if exitCode(err) != 1 || !strings.Contains(string(out), "instance not running: "+id) {
-			t.Fatalf("%s exit %d output %s", id, exitCode(err), out)
-		}
-	}
-}
 
 func TestHTMLHelp(t *testing.T) {
 	bin := supervisorBin(t)

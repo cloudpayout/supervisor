@@ -1,10 +1,7 @@
 package integration
 
 import (
-	"encoding/json"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,54 +13,31 @@ func TestWatchUsageAndLookup(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
 
-	for _, args := range [][]string{
+	assertUsageExit2(t, bin, env, [][]string{
 		{"watch"},
 		{"watch", "   "},
 		{"watch", "some-id", "extra"},
 		{"watch", "id", "--fps", "0"},
 		{"watch", "id", "--fps", "31"},
 		{"watch", "id", "--fps", "abc"},
-	} {
-		cmd := exec.Command(bin, args...)
-		cmd.Env = env
-		out, err := cmd.CombinedOutput()
-		if exitCode(err) != 2 {
-			t.Fatalf("%v exit %d output %s", args, exitCode(err), out)
-		}
-		if strings.Contains(strings.Join(args, " "), "--fps") && !strings.Contains(string(out), "invalid --fps") {
+	}, func(args []string, out string) {
+		if strings.Contains(strings.Join(args, " "), "--fps") && !strings.Contains(out, "invalid --fps") {
 			t.Fatalf("%v missing invalid --fps: %s", args, out)
 		}
-		if strings.Contains(string(out), "http://127.0.0.1:") {
+		if strings.Contains(out, "http://127.0.0.1:") {
 			t.Fatalf("%v printed url: %s", args, out)
 		}
-	}
+	})
 
-	cmd := exec.Command(bin, "watch", "missing-id")
-	cmd.Env = env
-	out, err := cmd.CombinedOutput()
-	if exitCode(err) != 1 || !strings.Contains(string(out), "instance not found: missing-id") {
-		t.Fatalf("not found exit %d output %s", exitCode(err), out)
-	}
+	assertInstanceNotFound(t, bin, env, "watch", "missing-id")
 
-	if err := os.MkdirAll(filepath.Dir(regPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	doc := registry.Document{
+	writeRegistry(t, regPath, registry.Document{
 		SchemaVersion: 1,
 		Instances: []registry.Instance{
 			{ID: "w1", State: registry.StateStarting, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir()},
 		},
-	}
-	raw, _ := json.Marshal(doc)
-	if err := os.WriteFile(regPath, raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cmd = exec.Command(bin, "watch", "w1")
-	cmd.Env = env
-	out, err = cmd.CombinedOutput()
-	if exitCode(err) != 1 || !strings.Contains(string(out), "instance not running: w1") {
-		t.Fatalf("not running exit %d output %s", exitCode(err), out)
-	}
+	})
+	assertInstanceNotRunning(t, bin, env, "watch", "w1")
 }
 
 func TestWatchSecondSessionRefused(t *testing.T) {

@@ -2,13 +2,9 @@ package integration
 
 import (
 	"bytes"
-	"encoding/json"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/cloudpayout/supervisor/internal/registry"
 )
@@ -57,23 +53,14 @@ func TestGameScoresNotFound(t *testing.T) {
 func TestGameScoresNotRunning(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	if err := os.MkdirAll(filepath.Dir(regPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	doc := registry.Document{
-		SchemaVersion: 1,
-		Instances: []registry.Instance{
-			{ID: "start1", State: registry.StateStarting, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir(), Casino: "onewin", Entry: "entering"},
-			{ID: "stop1", State: registry.StateStopped, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir(), Casino: "onewin", Entry: "ready"},
-		},
-	}
-	raw, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(regPath, append(raw, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedStartingAndStopped(t, regPath, func(inst *registry.Instance) {
+		inst.Casino = "onewin"
+		if inst.ID == "start1" {
+			inst.Entry = "entering"
+		} else {
+			inst.Entry = "ready"
+		}
+	})
 	for _, id := range []string{"start1", "stop1"} {
 		stdout, stderr, err := runGameScores(bin, env, id)
 		if exitCode(err) != 1 || stdout != "" || !strings.Contains(stderr, "instance not running: "+id) {

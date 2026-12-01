@@ -27,5 +27,5 @@ func TestAviatorReadyOnStandIn(t *testing.T) {
 	if !strings.Contains(out, id) || !strings.Contains(out, "ready") {
 		t.Fatalf("status: %s", out)
 	}
-	assertNoLiveCasino(t, got.LogPath)
+	assertNoLiveForCasino(t, "onewin", got.LogPath)
 }

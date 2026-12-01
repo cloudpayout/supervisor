@@ -25,7 +25,7 @@ func TestAviatorConfirm(t *testing.T) {
 	if !pixelIs(t, filepath.Join(work, name), 255, 0, 0) {
 		t.Fatal("screenshot is not the post-entry stand-in")
 	}
-	assertNoLiveCasino(t, waitEntry(t, regPath, id, "ready").LogPath)
+	assertNoLiveForCasino(t, "onewin", waitEntry(t, regPath, id, "ready").LogPath)
 	stopID(t, bin, env, id)
 	assertStatusGone(t, bin, env, id)
 }
