@@ -13,7 +13,7 @@ Supervisor monitors automations by running <a href="https://github.com/chromedp/
 
 An `onewin` session start opens Aviator, chooses the game-balance currency, and activates play or demo. The instance stays up once the game is ready.
 
-## Development (spec 017 headless shell)
+## Development (headless shell)
 
 Default headless runs use **chrome-headless-shell** from the repo, not system Chrome. Before `supervisor start --headless` or headless integration tests:
 
@@ -21,4 +21,4 @@ Default headless runs use **chrome-headless-shell** from the repo, not system Ch
 ./scripts/fetch-chrome-headless-shell.sh
 ```
 
-See [specs/017-optimizing-browsers-4/quickstart.md](specs/017-optimizing-browsers-4/quickstart.md). Headed `start` still uses `CHROME_PATH` or Chrome on `PATH`.
+See [specs/013-optimizing-browsers/quickstart.md](specs/013-optimizing-browsers/quickstart.md). Headed `start` still uses `CHROME_PATH` or Chrome on `PATH`.

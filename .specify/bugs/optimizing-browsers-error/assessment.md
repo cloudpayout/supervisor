@@ -12,7 +12,7 @@
 
 **URL trust**: User-supplied `https://github.com/cloudpayout/supervisor/actions/runs/45506868219/job/138844220127` — host `github.com`, fetched via `gh` (allowlisted).
 
-**Run**: [Actions run 45506868219](https://github.com/cloudpayout/supervisor/actions/runs/45506868219) on branch `017-optimizing-browsers-4`, job `default-checks` (database id 138844220127), commit message `docs(017): align R2 matrix with operator argv amendment`, **conclusion: failure**.
+**Run**: [Actions run 45506868219](https://github.com/cloudpayout/supervisor/actions/runs/45506868219) on branch `013-optimizing-browsers`, job `default-checks` (database id 138844220127), commit message `docs(017): align R2 matrix with operator argv amendment`, **conclusion: failure**.
 
 **Failed step**: `Run the default checks once` — `go test -json ./...` — package `tests/integration` failed (~2.6s, many subtests).
 
@@ -28,11 +28,11 @@ start: exit status 1 supervisor: chrome-headless-shell is not available: chrome-
 
 GitHub Actions **default-checks** fails because most `tests/integration` cases call `supervisor start --headless`, which now **requires** a repo-local `bin/chrome-headless-shell`. CI installs **full** `google-chrome-stable` but does **not** run `scripts/fetch-chrome-headless-shell.sh`, so preflight rejects headless starts and tests fail.
 
-**Expected**: `go test ./...` passes on CI after spec **017**, matching local workflow where the headless shell is provisioned (see [research R8](../../specs/017-optimizing-browsers-4/research.md)).
+**Expected**: `go test ./...` passes on CI after spec **017**, matching local workflow where the headless shell is provisioned (see [research R8](../../specs/013-optimizing-browsers/research.md)).
 
 ## Reproduction
 
-1. Check out branch `017-optimizing-browsers-4` (or any tree with `PreflightHeadless` / bundled shell only).
+1. Check out branch `013-optimizing-browsers` (or any tree with `PreflightHeadless` / bundled shell only).
 2. Do **not** create `bin/chrome-headless-shell`.
 3. Install Go and `google-chrome-stable` (as in `.github/workflows/default-checks.yml`).
 4. Run `go test ./tests/integration/ -count=1`.
@@ -60,7 +60,7 @@ Spec **017** made bundled **chrome-headless-shell** mandatory for headless start
   - `test -x bin/chrome-headless-shell` (or verify `--version`)
 - Ensure job has `curl`/`unzip` (runner `ubuntu-latest` typically has them; script uses `curl` + `unzip`).
 
-This matches [spec 017 research R8](../../specs/017-optimizing-browsers-4/research.md) and [contracts/headless-shell-binary.md](../../specs/017-optimizing-browsers-4/contracts/headless-shell-binary.md).
+This matches [spec 017 research R8](../../specs/013-optimizing-browsers/research.md) and [contracts/headless-shell-binary.md](../../specs/013-optimizing-browsers/contracts/headless-shell-binary.md).
 
 **Alternatives**:
 
@@ -99,7 +99,7 @@ This matches [spec 017 research R8](../../specs/017-optimizing-browsers-4/resear
 
 **URL trust**: User-supplied Actions job URL — host `github.com`, fetched via `gh` (allowlisted).
 
-**Run**: [45513391668](https://github.com/cloudpayout/supervisor/actions/runs/45513391668) — `pull_request`, branch `017-optimizing-browsers-4`, head SHA `a3a9eb5`, PR #16, **conclusion: failure**.
+**Run**: [45513391668](https://github.com/cloudpayout/supervisor/actions/runs/45513391668) — `pull_request`, branch `013-optimizing-browsers`, head SHA `a3a9eb5`, PR #16, **conclusion: failure**.
 
 **Job** `default-checks` (id **138866553864**):
 

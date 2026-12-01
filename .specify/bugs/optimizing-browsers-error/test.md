@@ -53,7 +53,7 @@ Workflow fix (verified in tree, not executed on Actions):
 
 ## Recommendation
 
-Treat the missing-shell root cause as fixed for local parity: provision the shell, then run `go test ./...`. Push the workflow change (if not already on the remote branch) and confirm run **default-checks** on `017-optimizing-browsers-4` / PR #16 is green; upgrade to **verified** once Actions passes. If CI still fails after the fetch step, rerun `/speckit-bug-assess` with the new log.
+Treat the missing-shell root cause as fixed for local parity: provision the shell, then run `go test ./...`. Push the workflow change (if not already on the remote branch) and confirm run **default-checks** on `013-optimizing-browsers` / PR #16 is green; upgrade to **verified** once Actions passes. If CI still fails after the fetch step, rerun `/speckit-bug-assess` with the new log.
 
 ## Loop 1 — 2026-11-25T00:16:00Z
 

@@ -1,7 +1,7 @@
 # CLI Contract: Brazino session start
 
 **Feature**: `020-open-brazino-page`
-**Extends**: `specs/004-open-onewin-page/contracts/cli.md`, `specs/005-start-command-syntax/contracts/cli.md`
+**Extends**: `specs/004-open-onewin-page/contracts/cli.md`, `specs/001-supervisor-cli/contracts/cli.md`
 **Binary**: `supervisor`
 
 Adds `brazino` as a supported session `casino` value. Commands otherwise unchanged.

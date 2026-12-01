@@ -51,7 +51,7 @@ type rawCookie struct {
 	Partitioned *bool   `json:"partitioned"`
 }
 
-// Parse reads a session file for start (specs/005-start-command-syntax FR-003, FR-005).
+// Parse reads a session file for start (specs/001-supervisor-cli FR-003, FR-005).
 // It returns the registered casino identifier and the cookies. The document is not copied
 // into the project. expires wins over maxAge. maxAge is seconds added to now when expires
 // is absent. Cookie values are not included in errors.

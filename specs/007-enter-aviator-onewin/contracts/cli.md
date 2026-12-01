@@ -1,7 +1,7 @@
 # Contract: CLI (007 amendment)
 
 **Feature**: `007-enter-aviator-onewin`  
-**Amends**: [004 CLI](../../004-open-onewin-page/contracts/cli.md), [005 CLI](../../005-start-command-syntax/contracts/cli.md)
+**Amends**: [004 CLI](../../004-open-onewin-page/contracts/cli.md), [005 CLI](../../001-supervisor-cli/contracts/cli.md)
 
 ## `start`
 

@@ -1,6 +1,6 @@
 # CLI Contract: supervisor html (022)
 
-**Version**: v22 (022-html-command) — adds a command; does not change [002](../../002-status-stop-cli/contracts/cli.md) `start`, `status`, or `stop`, or [003](../../003-screenshot-cli/contracts/cli.md) `screenshot`
+**Version**: v22 (022-html-command) — adds a command; does not change [002](../../001-supervisor-cli/contracts/cli.md) `start`, `status`, or `stop`, or [003](../../003-screenshot-cli/contracts/cli.md) `screenshot`
 
 **Binary**: `supervisor`
 

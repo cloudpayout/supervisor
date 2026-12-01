@@ -1,7 +1,7 @@
 # CLI Contract: start headless viewport (012 amendment)
 
 **Version**: v6 (012-headless-mode-viewport)  
-**Amends**: [005 start](../../005-start-command-syntax/contracts/cli.md)  
+**Amends**: [005 start](../../001-supervisor-cli/contracts/cli.md)  
 **Binary**: `supervisor`  
 **Module**: `github.com/cloudpayout/supervisor`
 

@@ -42,7 +42,7 @@
 - `tests/integration/onewin_secrets_test.go:23-37` — `Start()` + `waitCmdlineContains(..., 500ms)` before `Wait()`; failure at call site line 33.
 - `tests/integration/onewin_secrets_test.go:98-114` — `waitCmdlineContains`: on successful open, requires non-empty cmdline containing path or basename; on repeated `ReadFile` errors after the operator exits, `last` stays `""` until deadline.
 - `internal/cli/start.go:109-128` — Operator spawns worker with `--session-file` on **worker** argv only; prints id and returns quickly (short operator lifetime).
-- `specs/005-start-command-syntax/spec.md` FR-009 — cookie values must not leak; session path **MAY** appear on operator argv as positional (not required for security).
+- `specs/001-supervisor-cli/spec.md` FR-009 — cookie values must not leak; session path **MAY** appear on operator argv as positional (not required for security).
 - `tests/integration/onewin_usage_test.go` — already asserts operator rejects `--session-file` / legacy flags (exit 2).
 
 ## Root Cause Hypothesis

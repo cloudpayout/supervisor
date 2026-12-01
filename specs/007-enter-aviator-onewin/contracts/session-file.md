@@ -1,7 +1,7 @@
 # Contract: Session file (007 amendment)
 
 **Feature**: `007-enter-aviator-onewin`  
-**Amends**: [005 session file](../../005-start-command-syntax/contracts/session-file.md)
+**Amends**: [005 session file](../../001-supervisor-cli/contracts/session-file.md)
 
 ```json
 {

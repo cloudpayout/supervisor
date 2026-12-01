@@ -1,6 +1,6 @@
 # CLI Contract: supervisor game scores (023)
 
-**Version**: v23 (023-historical-scores-for-aviator) — adds `game` / `game scores`; does not change [002](../../002-status-stop-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [018](../../018-instance-watch/contracts/cli.md), [019](../../019-session-data/contracts/cli.md), [021](../../021-watch-subcommands-stop-and-ls/contracts/cli.md), or [022](../../022-html-command/contracts/cli.md).
+**Version**: v23 (023-historical-scores-for-aviator) — adds `game` / `game scores`; does not change [002](../../001-supervisor-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [018](../../018-instance-watch/contracts/cli.md), [019](../../019-session-data/contracts/cli.md), [021](../../018-instance-watch/contracts/cli.md), or [022](../../022-html-command/contracts/cli.md).
 
 **Binary**: `supervisor`
 

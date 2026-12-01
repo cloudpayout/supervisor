@@ -215,4 +215,4 @@ T004 registry entry + status output
 - [X] T022 Extend `tests/integration/onewin_aviator_prefs_test.go` and stand-in hooks to assert (a) default currency plus real play on unprefixed URL, (b) `demo:true` activates demo control, and (c) `locale:es-MX` navigates a path containing `es-MX` per T016 and US5 (partial)
 - [X] T023 Assert internal currency failure in `tests/integration/onewin_aviator_currency_fail_test.go` (worker log or debug channel) while keeping CLI silent, satisfying SC-004 and FR-010 distinction per US2 (partial)
 - [X] T024 Add integration coverage that `status` shows `entering` before `ready` for a successful onewin Aviator start per FR-009a and quickstart step 4 (missing)
-- [X] T025 Cross-link `specs/005-start-command-syntax/contracts/session-file.md` and `data-model.md` to optional `currency`, `demo`, and `locale` per [007 session-file contract](./contracts/session-file.md) and FR-016 (partial)
+- [X] T025 Cross-link `specs/001-supervisor-cli/contracts/session-file.md` and `data-model.md` to optional `currency`, `demo`, and `locale` per [007 session-file contract](./contracts/session-file.md) and FR-016 (partial)

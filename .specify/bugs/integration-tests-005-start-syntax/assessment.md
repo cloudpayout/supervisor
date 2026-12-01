@@ -8,7 +8,7 @@
 
 ## Report (verbatim or summarized)
 
-**User report**: Integration tests are failing after `specs/005-start-command-syntax/` was applied (PR #7).
+**User report**: Integration tests are failing after `specs/001-supervisor-cli/` was applied (PR #7).
 
 **CI job**: GitHub Actions workflow `default-checks`, run `43845957789`, step `go test -json ./...`.
 
@@ -50,7 +50,7 @@ Locally on WSL2 (same commit tree), `go test -run 'TestOneWinSecretStaysOffTheRe
 
 Confidence: **medium**.
 
-The production `start` implementation matches `specs/005-start-command-syntax/contracts/cli.md` (positional path, no operator `--session-file`). CI failures are **test-harness issues introduced with spec 005**, not incorrect CLI parsing:
+The production `start` implementation matches `specs/001-supervisor-cli/contracts/cli.md` (positional path, no operator `--session-file`). CI failures are **test-harness issues introduced with spec 005**, not incorrect CLI parsing:
 
 1. **`TestOneWinSecretStaysOffTheRecord`**: Task T019 added a requirement that the operator process argv include the session file path and omit `--session-file`. Reading `/proc/<pid>/cmdline` immediately after `Start()` can race (empty cmdline, or PID no longer the `start` process) especially under parallel package pressure on CI. Failure in 0.00s with `""` strongly suggests a **read timing flake**, not that `start` stopped accepting the positional path (other tests use `start <path> --headless` successfully in the same job).
 

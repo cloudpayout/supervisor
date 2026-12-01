@@ -1,6 +1,6 @@
 # CLI Contract: supervisor screenshot (003)
 
-**Version**: v3 (003-screenshot-cli) — adds a command; does not change [002](../../002-status-stop-cli/contracts/cli.md) `start`, `status`, or `stop`
+**Version**: v3 (003-screenshot-cli) — adds a command; does not change [002](../../001-supervisor-cli/contracts/cli.md) `start`, `status`, or `stop`
 
 **Binary**: `supervisor`
 

@@ -10,7 +10,7 @@
 
 ## Decision: Session file carries `casino: "brazino"`
 
-**Decision**: Reuse the session format from later features (005+): required top-level `casino` must match a supported `Lookup` id. `start` takes a positional file path, not `--casino` (004 contract flags were superseded by `specs/005-start-command-syntax`). Operator outcome matches spec FR-001: only `brazino` sessions open the Brazino page.
+**Decision**: Reuse the session format from later features (005+): required top-level `casino` must match a supported `Lookup` id. `start` takes a positional file path, not `--casino` (004 contract flags were superseded by `specs/001-supervisor-cli`). Operator outcome matches spec FR-001: only `brazino` sessions open the Brazino page.
 
 **Rationale**: `internal/session/file.go` already enforces `casino` and `casino.Lookup`. Extending `Lookup` is sufficient for parse-time refusal of unknown casinos.
 

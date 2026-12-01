@@ -244,7 +244,7 @@ func openTarget(casinoID, sessionFile string) (string, []session.Cookie, session
 	if err != nil {
 		return "", nil, session.PlayPreferences{}, err
 	}
-	// specs/005-start-command-syntax: casino comes from the registry row set by start.
+	// specs/001-supervisor-cli: casino comes from the registry row set by start.
 	if casinoID == "" {
 		return "", nil, session.PlayPreferences{}, fmt.Errorf("session file requires a casino on the instance")
 	}

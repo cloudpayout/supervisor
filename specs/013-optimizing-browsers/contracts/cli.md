@@ -1,7 +1,7 @@
 # CLI Contract: optimizing browsers (013)
 
 **Version**: v13 (013-optimizing-browsers)  
-**Amends**: [002 status](../../002-status-stop-cli/contracts/cli.md), [005 start](../../005-start-command-syntax/contracts/cli.md)  
+**Amends**: [002 status](../../001-supervisor-cli/contracts/cli.md), [005 start](../../001-supervisor-cli/contracts/cli.md)  
 **Binary**: `supervisor`
 
 ## Delta summary

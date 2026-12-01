@@ -4,7 +4,7 @@
 **Binary**: `supervisor`  
 **Module**: `github.com/cloudpayout/supervisor`
 
-**Prior contracts**: [001](../../001-supervisor-cli/contracts/cli.md), [002](../../002-status-stop-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [005](../../005-start-command-syntax/contracts/cli.md), [006](../../006-completion-command/contracts/cli.md), [008](../../008-log-files/contracts/cli.md). Behavior for existing commands is unchanged unless noted.
+**Prior contracts**: [001](../../001-supervisor-cli/contracts/cli.md), [002](../../001-supervisor-cli/contracts/cli.md), [003](../../003-screenshot-cli/contracts/cli.md), [005](../../001-supervisor-cli/contracts/cli.md), [006](../../006-completion-command/contracts/cli.md), [008](../../008-log-files/contracts/cli.md). Behavior for existing commands is unchanged unless noted.
 
 ## Delta summary
 

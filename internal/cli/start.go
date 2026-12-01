@@ -16,7 +16,7 @@ import (
 	"github.com/cloudpayout/supervisor/internal/session"
 )
 
-// newStartCmd is the operator start command (specs/005-start-command-syntax).
+// newStartCmd is the operator start command (specs/001-supervisor-cli).
 // The session path is an optional positional argument. Casino is read from the file.
 // Omitting --headless opens a visible window. --help prints help; -h is a usage error.
 func newStartCmd() *cobra.Command {

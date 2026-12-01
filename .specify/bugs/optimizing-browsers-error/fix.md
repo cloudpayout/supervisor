@@ -42,7 +42,7 @@ None. Preferred remediation applied. Full `google-chrome-stable` install kept fo
 
 ## Follow-ups
 
-- Push and confirm the next `default-checks` run on `017-optimizing-browsers-4` is green.
+- Push and confirm the next `default-checks` run on `013-optimizing-browsers` is green.
 - If tests still fail after the shell is present, triage allocator flags (`single-process`, `no-sandbox`) separately.
 
 ## Loop 1 — 2026-11-25T00:15:00Z
