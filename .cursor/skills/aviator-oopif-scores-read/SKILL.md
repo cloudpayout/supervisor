@@ -69,7 +69,7 @@ Priority for reads (lower first): `aviator-next` → other `spribegaming` → `a
 
 ## Binding / observer path (secondary to reason 3)
 
-`Runtime.addBinding` applies to execution contexts created **after** the call. A game iframe that already exists when Supervisor attaches may never get `window.supervisorAviatorScores`, so `bindingCalled` never fires. That explained **gating `entry=ready` on binding** (historical-scores-error-4). Reason 3 remains: even with **evaluate-at-call** and **`entry=ready` after entry**, reads fail until the worker reaches the **correct document**.
+`Runtime.addBinding` applies to execution contexts created **after** the call. A game iframe that already exists when Supervisor attaches may never get `window.supervisorAviatorScores`, so `bindingCalled` never fires. That explained **gating `entry=ready` on binding** (`historical-scores-error` loop 3). Reason 3 remains: even with **evaluate-at-call** and **`entry=ready` after entry**, reads fail until the worker reaches the **correct document**.
 
 Do **not** reintroduce binding snapshot as the startup gate. Optional observer + binding may stay for cache updates; **SCORES** read path must not depend on them alone.
 
@@ -103,7 +103,7 @@ Integration tests in `tests/integration/game_scores_*` prove CLI + socket on sta
 ## Related specs and bugs
 
 - Feature: `specs/023-historical-scores-for-aviator/` (contracts: `aviator-scores-binding.md`, `scores-socket.md`)
-- Bugs: `historical-scores-error` (target poll), `-3` (per-target listen), `-4` (ready vs binding), `-5` (debug), **`-6`/future** if attach still missing after frame tree
+- Bugs: `historical-scores-error` (target poll; later loops: per-target listen, ready vs binding, debug, OOPIF frame-tree read)
 - Casino iframe flags: `specs/004-open-onewin-page` / `internal/browser/chromedp.go`
 
 ## When assessing a new fix

@@ -2,7 +2,7 @@
 
 **Branch**: `014-optimizing-browsers-2` | **Date**: 2026-11-23 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Spec 014 + operator phase-2 Chrome flag list (plan message) + 013 baseline. **Filter rules**: skip flags already applied in 013 lightweight bundle or chromedp defaults; **do not** add flags that contradict bug fix [try-limit-of-app-config-exceeded-4](../../../.specify/bugs/try-limit-of-app-config-exceeded-4/fix.md) (headless must keep networking/UA/safebrowsing unset policy).
+**Input**: Spec 014 + operator phase-2 Chrome flag list (plan message) + 013 baseline. **Filter rules**: skip flags already applied in 013 lightweight bundle or chromedp defaults; **do not** add flags that contradict bug fix [`try-limit-of-app-config-exceeded`](../../../.specify/bugs/try-limit-of-app-config-exceeded/fix.md) (headless must keep networking/UA/safebrowsing unset policy).
 
 ## Summary
 

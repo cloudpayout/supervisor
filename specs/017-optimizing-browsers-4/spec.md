@@ -191,6 +191,6 @@ After initial **017** implement, the operator re-shipped the **016** experimenta
 - **Spec 015**: Adopt/reject methodology and shipped default profile reference.
 - **Specs 013–014**: Lightweight tiers and `--no-lightweight` semantics.
 - **Spec 016** (if merged): Experimental slice must not contradict **FR-011** without matrix proof.
-- **Compatibility policy**: Bug try-limit-of-app-config-exceeded-4 (headless networking/canvas).
+- **Compatibility policy**: Bug `try-limit-of-app-config-exceeded` (headless networking/canvas).
 - **Constitution**: CLI operator surface; default tests without live casino; chromedp browser control.
 - **Specs 001 / stop & worker lifecycle**: Existing stop and worker cleanup behavior; phase 4 makes ephemeral profiles an explicit operator requirement and validates it in tests (**FR-012**, **FR-013**).

@@ -123,5 +123,5 @@ If aggressive flags are rejected or idle RAM does not improve, the operator can 
 - **Spec 014**: Phase-2 profile and baseline record.
 - **Spec 013**: Lightweight tiers, `--no-lightweight`, memory `status` semantics.
 - **Spec 012**: Headless viewport dimensions.
-- **Compatibility policy**: Prior bug assessment for headless networking/canvas/fonts (try-limit-of-app-config-exceeded-4).
+- **Compatibility policy**: Prior bug assessment for headless networking/canvas/fonts (`try-limit-of-app-config-exceeded`).
 - **Constitution**: CLI-only operator surface; default tests without live casino.

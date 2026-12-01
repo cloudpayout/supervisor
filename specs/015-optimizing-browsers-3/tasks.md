@@ -26,7 +26,7 @@ description: "Task list for aggressive Chrome RAM reduction (015 phase 3)"
 - Tests: `tests/integration/`
 - Baseline: `specs/015-optimizing-browsers-3/research.md` **Baseline Record (015)**
 - Comparison baseline: `specs/014-optimizing-browsers-2/research.md` **Baseline Record (014)** (`median_014_mib` ~1122.1 MiB shipped)
-- Guardrails: `.specify/bugs/try-limit-of-app-config-exceeded-4/`, `headlessUnset*` in `internal/browser/chromedp.go`
+- Guardrails: `.specify/bugs/try-limit-of-app-config-exceeded/`, `headlessUnset*` in `internal/browser/chromedp.go`
 - No registry/CLI schema changes ([data-model.md](./data-model.md))
 
 ---

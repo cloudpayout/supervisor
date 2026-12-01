@@ -24,7 +24,7 @@ description: "Task list for further Chrome RAM reduction (014 phase 2)"
 - CLI (help only): `internal/cli/start.go`
 - Tests: `tests/integration/`
 - Baseline: `specs/014-optimizing-browsers-2/research.md` **Baseline Record (014)**
-- Guardrails: `.specify/bugs/try-limit-of-app-config-exceeded-4/`, `headlessUnset*` in `internal/browser/chromedp.go`
+- Guardrails: `.specify/bugs/try-limit-of-app-config-exceeded/`, `headlessUnset*` in `internal/browser/chromedp.go`
 - No registry/CLI schema changes ([data-model.md](./data-model.md))
 
 ---

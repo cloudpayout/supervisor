@@ -3,7 +3,7 @@
 **Date**: 2026-11-23  
 **Spec**: [spec.md](./spec.md)  
 **Depends on**: [013 research](../013-optimizing-browsers/research.md), [013 Baseline Record](../013-optimizing-browsers/research.md#baseline-record)  
-**Plan filters**: Skip flags already in 013 or chromedp defaults; never add flags undone by [bug -4](../../../.specify/bugs/try-limit-of-app-config-exceeded-4/fix.md).
+**Plan filters**: Skip flags already in 013 or chromedp defaults; never add flags undone by [bug `try-limit-of-app-config-exceeded`](../../../.specify/bugs/try-limit-of-app-config-exceeded/fix.md).
 
 ## R1: Baseline procedure (FR-006, SC-001)
 
@@ -55,9 +55,9 @@ These are **already** in `headlessLightweightOptions()`; phase-2 MUST NOT duplic
 | `no-zygote` / `single-process` | **Reject** | Stability / iframe risk on WSL2 |
 | `disable-shared-workers` | **Reject (measured)** | Stand-ins passed. With heap 250, median 1122.1 MiB. No idle win. Reverted (T030) |
 
-## R4: Bug -4 / Spribe — NEVER add (forbidden list)
+## R4: Bug `try-limit-of-app-config-exceeded` / Spribe — NEVER add (forbidden list)
 
-From [assessment](../../../.specify/bugs/try-limit-of-app-config-exceeded-4/assessment.md) and `headlessUnset*` arrays — phase-2 MUST **not** pass these switches as enabled disables:
+From [assessment](../../../.specify/bugs/try-limit-of-app-config-exceeded/assessment.md) and `headlessUnset*` arrays — phase-2 MUST **not** pass these switches as enabled disables:
 
 | Flag | Required state on headless |
 |------|----------------------------|

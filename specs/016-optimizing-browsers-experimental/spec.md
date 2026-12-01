@@ -140,5 +140,5 @@ Operators use `--no-lightweight` to skip **all** RAM/performance Chrome tuning a
 
 - **Spec 015**: Reject matrix and before baseline.
 - **Specs 013–014**: Defines what counts as “lightweight RAM tiers” excluded from `--no-lightweight`.
-- **Bug try-limit-of-app-config-exceeded-4**: Experiment does not add `disable-background-networking`; headless unset policy unchanged.
+- **Bug `try-limit-of-app-config-exceeded`**: Experiment does not add `disable-background-networking`; headless unset policy unchanged.
 - **Constitution**: CLI surface; default tests without live casino.
