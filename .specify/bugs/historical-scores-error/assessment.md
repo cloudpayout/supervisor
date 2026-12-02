@@ -550,7 +550,7 @@ Observed during the incident:
    - `scores snapshot none`
 4. **Success path** after implementation: frame-tree logging shows `spribegaming` URLs; isolated-world or target evaluate returns JSON multipliers; `game scores` prints lines on stdout.
 
-Project skill capturing reason (3): `.cursor/skills/aviator-oopif-scores-read/`.
+Project skill capturing reason (3): `.grok/skills/aviator-oopif-scores-read/`.
 
 #### Symptom
 
@@ -595,7 +595,7 @@ Project skill capturing reason (3): `.cursor/skills/aviator-oopif-scores-read/`.
 3. **Target discovery:** `chromedp.ListenBrowser` on `EventTargetCreated` / `EventTargetInfoChanged` → `noteTarget` for `aviatorTargetURL` matches; background `pollKnownTargets` merges into `knownTargets` via `mergeScoreTargets`.
 4. **OOPIF read:** After target iteration, `readScoresFrameTree`: `Page.getFrameTree` on root, log `scores frame url=`, for matching frames run `Page.createIsolatedWorld` + `Runtime.evaluate` with `readScoresJS`; store snapshot on non-empty JSON array. Keep ephemeral `WithTargetID` evaluate per listed target (priority `aviator-next` first).
 5. **Operability:** Log `scores socket handler v2` at worker start; require **stop → start** with rebuilt binary (`start` spawns `os.Args[0] worker run`).
-6. **Docs:** Project skill `.cursor/skills/aviator-oopif-scores-read/SKILL.md` for future triage.
+6. **Docs:** Project skill `.grok/skills/aviator-oopif-scores-read/SKILL.md` for future triage.
 
 **Alternatives not chosen:**
 
@@ -611,7 +611,7 @@ Project skill capturing reason (3): `.cursor/skills/aviator-oopif-scores-read/`.
 - `internal/worker/scores_snapshot_test.go`, `scores_request_test.go`, `scores_debug_test.go`
 - `tests/unit/game_scores_test.go` (socket no-snapshot fast path)
 - Optional: `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (read path: targets + frame tree)
-- `.cursor/skills/aviator-oopif-scores-read/` (operational knowledge)
+- `.grok/skills/aviator-oopif-scores-read/` (operational knowledge)
 
 **Tests to add or update:**
 
