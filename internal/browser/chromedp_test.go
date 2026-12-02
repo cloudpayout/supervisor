@@ -120,291 +120,95 @@ func hasFlag(args []string, name string) bool {
 	return false
 }
 
-func TestLightweightAllocatorTiers(t *testing.T) {
+// spribeForbiddenFlags must not appear on default headless lightweight (bug -4 unset policy).
+var spribeForbiddenFlags = []string{
+	"disable-background-networking",
+	"disable-background-timer-throttling",
+	"disable-backgrounding-occluded-windows",
+	"disable-renderer-backgrounding",
+	"disable-remote-fonts",
+	"disable-reading-from-canvas",
+	"safebrowsing-disable-auto-update",
+	"enable-features",
+}
+
+// noLightweightOmittedFlags: specs 013–017 and 016 experiment tiers when --no-lightweight.
+var noLightweightOmittedFlags = []string{
+	"disable-gpu", "disable-webgl", "disable-3d-apis", "disable-software-rasterizer",
+	"single-process", "no-zygote", "no-sandbox",
+	"js-flags", "renderer-process-limit", "aggressive-cache-discard",
+	"memory-pressure-off", "disk-cache-size",
+	"disable-gpu-compositing", "disable-gpu-rasterization",
+	"disable-accelerated-2d-canvas", "disable-accelerated-video-decode",
+	"disable-component-update",
+}
+
+func TestHeadlessLightweightAllocatorPhases(t *testing.T) {
 	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	for _, name := range []string{"force-device-scale-factor", "renderer-process-limit", "disk-cache-size"} {
-		if !hasFlag(full, name) {
-			t.Fatalf("headless lightweight missing %s: %v", name, full)
-		}
-	}
-	// Spec 016: experimental js-flags replaces phase-2 320 on default headless lightweight.
-	expJS := "--max-old-space-size=128 --expose-gc --optimize-for-size --flush-bytecode --gc-global"
-	if !hasFlagValue(full, "js-flags", expJS) {
-		t.Fatalf("missing experimental js-flags: %v", full)
-	}
-	if !hasFlagValue(full, "disk-cache-size", "1048576") {
-		t.Fatalf("phase-2 must set disk-cache-size=1048576: %v", full)
-	}
-	if n := countFlag(full, "disk-cache-size"); n != 1 {
-		t.Fatalf("disk-cache-size count = %d, want 1: %v", n, full)
-	}
-	if n := countFlag(full, "js-flags"); n != 1 {
-		t.Fatalf("js-flags count = %d, want 1: %v", n, full)
-	}
-	headed := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, true))
-	if !hasFlagValue(headed, "force-device-scale-factor", "1") {
-		t.Fatalf("headed-safe missing scale: %v", headed)
-	}
-	if hasFlag(headed, "renderer-process-limit") || hasFlag(headed, "js-flags") || hasFlag(headed, "disk-cache-size") {
-		t.Fatalf("headed-safe must not include headless bundle: %v", headed)
-	}
-	if hasFlag(headed, "aggressive-cache-discard") {
-		t.Fatalf("headed-safe must not include phase-2 flags: %v", headed)
-	}
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	if hasFlag(off, "renderer-process-limit") || hasFlag(off, "disk-cache-size") || hasFlag(off, "force-device-scale-factor") {
-		t.Fatalf("opt-out must omit 013 flags: %v", off)
-	}
-	if hasFlag(off, "aggressive-cache-discard") || hasFlag(off, "disable-domain-reliability") {
-		t.Fatalf("opt-out must omit 014 flags: %v", off)
-	}
-	if hasFlag(off, "memory-pressure-off") {
-		t.Fatalf("opt-out must omit phase-3 memory-pressure-off: %v", off)
-	}
-	if hasFlag(headed, "memory-pressure-off") {
-		t.Fatalf("headed-safe must omit phase-3 memory-pressure-off: %v", headed)
-	}
-	headedOff := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, false))
-	if hasFlag(headedOff, "force-device-scale-factor") {
-		t.Fatalf("headed opt-out must omit scale: %v", headedOff)
-	}
-	if !hasFlag(full, "disable-gpu-compositing") || !hasFlag(full, "disable-component-update") {
-		t.Fatalf("default headless lightweight missing 017 phase-4 flags: %v", full)
-	}
-	for _, name := range []string{
+
+	profile := t.TempDir()
+	full := chromeAllocatorArgs(t, browser.AllocatorOptions(profile, true, true))
+	headed := chromeAllocatorArgs(t, browser.AllocatorOptions(profile, false, true))
+	off := chromeAllocatorArgs(t, browser.AllocatorOptions(profile, true, false))
+	headedOff := chromeAllocatorArgs(t, browser.AllocatorOptions(profile, false, false))
+
+	assertFlagsPresent(t, full, "headless lightweight", []string{
+		"force-device-scale-factor", "renderer-process-limit", "disk-cache-size",
+		"aggressive-cache-discard", "disable-back-forward-cache", "disable-domain-reliability",
+		"memory-pressure-off", "process-per-site", "disable-application-cache",
+		"disable-gpu-compositing", "disable-gpu-rasterization",
+		"disable-accelerated-2d-canvas", "disable-accelerated-video-decode", "disable-component-update",
+		"single-process", "disable-breakpad",
 		"disable-gpu", "disable-webgl", "disable-3d-apis", "disable-software-rasterizer",
-		"single-process", "no-zygote", "no-sandbox",
-	} {
-		if !hasFlag(full, name) {
-			t.Fatalf("missing 016 experiment flag %s: %v", name, full)
-		}
-	}
-	if hasFlag(full, "enable-webgl") || hasFlag(full, "use-angle") {
-		t.Fatalf("016 experiment must omit webgl on lightweight: %v", full)
-	}
-}
+		"no-zygote", "no-sandbox",
+	})
+	assertFlagsAbsent(t, full, "headless lightweight", append(spribeForbiddenFlags,
+		"enable-webgl", "use-angle")...)
 
-func TestAllocatorNoLightweightOmitsFullTier(t *testing.T) {
-	t.Parallel()
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	on := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	if hasFlag(off, "renderer-process-limit") {
-		t.Fatal("opt-out included renderer-process-limit")
-	}
-	if hasFlag(off, "aggressive-cache-discard") {
-		t.Fatal("opt-out included phase-2 aggressive-cache-discard")
-	}
-	if hasFlag(off, "memory-pressure-off") {
-		t.Fatal("opt-out included phase-3 memory-pressure-off")
-	}
-	if hasFlag(off, "single-process") || hasFlag(off, "disable-gpu-compositing") {
-		t.Fatal("opt-out included phase-4 or process flags")
-	}
-	if !hasFlag(off, "enable-webgl") {
-		t.Fatal("headless opt-out must keep enable-webgl")
-	}
-	if !hasFlag(on, "renderer-process-limit") {
-		t.Fatal("default headless lightweight missing renderer-process-limit")
-	}
-	if !hasFlag(on, "aggressive-cache-discard") {
-		t.Fatal("default headless lightweight missing phase-2 aggressive-cache-discard")
-	}
-	if hasFlag(on, "enable-webgl") {
-		t.Fatal("default headless lightweight must omit enable-webgl (016)")
-	}
-}
-
-func TestHeadlessPhase2AllocatorFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	for _, name := range []string{
-		"aggressive-cache-discard",
-		"disable-back-forward-cache",
-		"disable-domain-reliability",
-	} {
-		if !hasFlag(full, name) {
-			t.Fatalf("missing phase-2 flag %s: %v", name, full)
-		}
-	}
-	df := flagValue(full, "disable-features")
-	if df == "" || !strings.Contains(df, "BackForwardCache") {
-		t.Fatalf("disable-features missing BackForwardCache merge: %q in %v", df, full)
-	}
-	if !strings.Contains(df, "IsolateOrigins") {
-		t.Fatalf("disable-features missing casino IsolateOrigins: %q", df)
-	}
-
-	headed := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, true))
-	if hasFlag(headed, "aggressive-cache-discard") {
-		t.Fatalf("headed must omit phase-2: %v", headed)
-	}
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	if hasFlag(off, "disable-domain-reliability") {
-		t.Fatalf("opt-out must omit phase-2: %v", off)
-	}
-}
-
-func TestHeadlessPhase3AllocatorFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	if !hasFlag(full, "memory-pressure-off") {
-		t.Fatalf("missing phase-3 memory-pressure-off: %v", full)
-	}
-	for _, name := range []string{
-		"process-per-site",
-		"disable-application-cache",
-		"aggressive-cache-discard",
-	} {
-		if !hasFlag(full, name) {
-			t.Fatalf("phase-3 profile missing prior flag %s: %v", name, full)
-		}
-	}
-	if !hasFlagValue(full, "v8-cache-options", "none") {
-		t.Fatalf("missing v8-cache-options=none: %v", full)
-	}
-	if hasFlag(full, "enable-webgl") || hasFlag(full, "use-angle") {
-		t.Fatalf("default headless lightweight must not enable webgl (016 experiment): %v", full)
-	}
-
-	headed := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, true))
-	if hasFlag(headed, "memory-pressure-off") {
-		t.Fatalf("headed must omit phase-3: %v", headed)
-	}
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	if hasFlag(off, "memory-pressure-off") {
-		t.Fatalf("opt-out must omit phase-3: %v", off)
-	}
-}
-
-func TestHeadlessPhase3ForbiddenFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	// Bug -4 unset policy; 016 GPU/WebGL disables apply on default lightweight.
-	for _, name := range []string{
-		"disable-background-networking",
-		"disable-background-timer-throttling",
-		"disable-backgrounding-occluded-windows",
-		"disable-renderer-backgrounding",
-		"disable-remote-fonts",
-		"disable-reading-from-canvas",
-		"safebrowsing-disable-auto-update",
-		"enable-features",
-	} {
-		if hasFlag(full, name) {
-			t.Fatalf("forbidden bug -4 flag --%s present: %v", name, full)
-		}
-	}
-}
-
-func TestHeadlessPhase2ForbiddenFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	for _, args := range [][]string{full} {
-		for _, name := range []string{
-			"disable-background-networking",
-			"disable-background-timer-throttling",
-			"disable-backgrounding-occluded-windows",
-			"disable-renderer-backgrounding",
-			"disable-remote-fonts",
-			"disable-reading-from-canvas",
-			"safebrowsing-disable-auto-update",
-			"enable-features",
-		} {
-			if hasFlag(args, name) {
-				t.Fatalf("forbidden bug -4 flag --%s present: %v", name, args)
-			}
-		}
-	}
-}
-
-func TestHeadlessPhase4AllocatorFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	for _, name := range []string{
-		"disable-gpu-compositing",
-		"disable-gpu-rasterization",
-		"disable-accelerated-2d-canvas",
-		"disable-accelerated-video-decode",
-		"disable-component-update",
-	} {
-		if !hasFlag(full, name) {
-			t.Fatalf("missing phase-4 flag %s: %v", name, full)
-		}
-	}
-	df := flagValue(full, "disable-features")
-	for _, token := range []string{"OnDeviceModel", "PaintHolding", "AudioServiceOutOfProcess", "IsolateOrigins"} {
-		if !strings.Contains(df, token) {
-			t.Fatalf("disable-features missing %s: %q", token, df)
-		}
-	}
-	if !hasFlag(full, "single-process") {
-		t.Fatalf("default lightweight must include single-process: %v", full)
-	}
-	for _, name := range []string{"disable-gpu", "disable-webgl"} {
-		if !hasFlag(full, name) {
-			t.Fatalf("missing 016 experiment flag %s: %v", name, full)
-		}
-	}
 	expJS := "--max-old-space-size=128 --expose-gc --optimize-for-size --flush-bytecode --gc-global"
 	if !hasFlagValue(full, "js-flags", expJS) {
 		t.Fatalf("js-flags = %q, want %q", flagValue(full, "js-flags"), expJS)
 	}
-	if hasFlag(full, "enable-webgl") {
-		t.Fatalf("default lightweight must not pass enable-webgl: %v", full)
+	if !hasFlagValue(full, "disk-cache-size", "1048576") {
+		t.Fatalf("disk-cache-size: %v", full)
 	}
-}
+	if countFlag(full, "disk-cache-size") != 1 || countFlag(full, "js-flags") != 1 {
+		t.Fatalf("duplicate disk-cache-size or js-flags: %v", full)
+	}
+	if !hasFlagValue(full, "v8-cache-options", "none") {
+		t.Fatalf("v8-cache-options: %v", full)
+	}
 
-func TestHeadlessPhase4ForbiddenFlags(t *testing.T) {
-	t.Parallel()
-	full := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, true))
-	if hasFlag(full, "disable-background-networking") {
-		t.Fatalf("forbidden --disable-background-networking present: %v", full)
-	}
-	if !hasFlag(full, "disable-breakpad") {
-		t.Fatalf("default lightweight missing disable-breakpad: %v", full)
-	}
-}
-
-func TestNoLightweightOmitsPhase4Tiers(t *testing.T) {
-	t.Parallel()
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	headedOff := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, false))
-	for _, name := range []string{
-		"disable-gpu-compositing", "disable-gpu-rasterization", "disable-component-update",
-		"js-flags", "renderer-process-limit", "aggressive-cache-discard",
-		"memory-pressure-off", "disk-cache-size",
-	} {
-		if hasFlag(off, name) || hasFlag(headedOff, name) {
-			t.Fatalf("--%s on no-lightweight: headless=%v headed=%v", name, off, headedOff)
+	df := flagValue(full, "disable-features")
+	for _, token := range []string{"BackForwardCache", "IsolateOrigins", "OnDeviceModel", "PaintHolding", "AudioServiceOutOfProcess"} {
+		if !strings.Contains(df, token) {
+			t.Fatalf("disable-features missing %s: %q", token, df)
 		}
 	}
-}
 
-func TestHeadlessShellExecPath(t *testing.T) {
-	t.Parallel()
-	// chromeAllocatorArgs forces ExecPath("/do-not-run-chrome") after AllocatorOptions,
-	// so the bundled path is not visible on the captured argv. HeadlessShellPath is
-	// what AllocatorOptions uses when headless (see executable.go).
-	if _, err := browser.HeadlessShellPath(); err != nil {
-		t.Skip(err)
+	assertFlagsPresent(t, headed, "headed lightweight", []string{"force-device-scale-factor"})
+	if !hasFlagValue(headed, "force-device-scale-factor", "1") {
+		t.Fatalf("headed scale: %v", headed)
 	}
-}
+	assertFlagsAbsent(t, headed, "headed lightweight",
+		"renderer-process-limit", "js-flags", "disk-cache-size",
+		"aggressive-cache-discard", "memory-pressure-off", "disable-domain-reliability")
 
-// Spec 017/016: --no-lightweight omits RAM tiers, phase-4, and 016 experiment.
-func TestNoLightweightOmitsExperimentalAndLightweightTiers(t *testing.T) {
-	t.Parallel()
-	off := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), true, false))
-	headedOff := chromeAllocatorArgs(t, browser.AllocatorOptions(t.TempDir(), false, false))
-	for _, name := range []string{
-		"disable-gpu", "disable-webgl", "disable-3d-apis", "disable-software-rasterizer",
-		"single-process", "no-zygote", "no-sandbox",
-		"js-flags", "renderer-process-limit", "aggressive-cache-discard",
-		"memory-pressure-off", "disk-cache-size",
-		"disable-gpu-compositing", "disable-gpu-rasterization",
-		"disable-accelerated-2d-canvas", "disable-accelerated-video-decode",
-		"disable-component-update",
-	} {
+	assertFlagsAbsent(t, off, "headless no-lightweight",
+		"renderer-process-limit", "disk-cache-size", "force-device-scale-factor",
+		"aggressive-cache-discard", "disable-domain-reliability", "memory-pressure-off",
+		"single-process", "disable-gpu-compositing")
+	if !hasFlag(off, "enable-webgl") {
+		t.Fatal("headless no-lightweight must keep enable-webgl")
+	}
+	assertFlagsAbsent(t, headedOff, "headed no-lightweight", "force-device-scale-factor")
+
+	assertFlagsPresent(t, full, "lightweight on", []string{"renderer-process-limit", "aggressive-cache-discard"})
+	if hasFlag(full, "enable-webgl") {
+		t.Fatal("default headless lightweight must omit enable-webgl (016)")
+	}
+
+	for _, name := range noLightweightOmittedFlags {
 		if hasFlag(off, name) || hasFlag(headedOff, name) {
 			t.Fatalf("--%s on no-lightweight: headless=%v headed=%v", name, off, headedOff)
 		}
@@ -420,6 +224,34 @@ func TestNoLightweightOmitsExperimentalAndLightweightTiers(t *testing.T) {
 		if strings.Contains(features, "OnDeviceModel") || strings.Contains(features, "PaintHolding") {
 			t.Fatalf("017 phase-4 disable-features on %s no-lightweight: %s", label.name, features)
 		}
+	}
+}
+
+func assertFlagsPresent(t *testing.T, args []string, profile string, names []string) {
+	t.Helper()
+	for _, name := range names {
+		if !hasFlag(args, name) {
+			t.Fatalf("%s missing --%s: %v", profile, name, args)
+		}
+	}
+}
+
+func assertFlagsAbsent(t *testing.T, args []string, profile string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if hasFlag(args, name) {
+			t.Fatalf("%s must not pass --%s: %v", profile, name, args)
+		}
+	}
+}
+
+func TestHeadlessShellExecPath(t *testing.T) {
+	t.Parallel()
+	// chromeAllocatorArgs forces ExecPath("/do-not-run-chrome") after AllocatorOptions,
+	// so the bundled path is not visible on the captured argv. HeadlessShellPath is
+	// what AllocatorOptions uses when headless (see executable.go).
+	if _, err := browser.HeadlessShellPath(); err != nil {
+		t.Skip(err)
 	}
 }
 

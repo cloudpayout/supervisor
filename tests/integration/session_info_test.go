@@ -31,27 +31,35 @@ func TestSessionInfoBlankStart(t *testing.T) {
 	assertSessionLines(t, stdout, "null", "null")
 }
 
-func TestSessionInfoOnewinStandIn(t *testing.T) {
+func TestSessionInfoCasinoStandIn(t *testing.T) {
 	requireChrome(t)
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
-	env, regPath := isolatedEnv(t)
-	secret := "info-secret"
-	page := newStandIn(t, "session-id", secret)
-	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
-	file := writeSession(t, `{
-		"casino":"onewin",
-		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
-	}`)
-	id := startCasino(t, bin, env, file)
-	t.Cleanup(func() { stopID(t, bin, env, id) })
-	waitRunning(t, regPath, id)
 
-	stdout, stderr, code := runSessionInfo(t, bin, env, id)
-	if code != 0 || stderr != "" {
-		t.Fatalf("exit %d stderr %q stdout %q", code, stderr, stdout)
+	for _, tc := range []struct {
+		casino string
+		game   string
+	}{
+		{casino: "onewin", game: "aviator"},
+		{casino: "brazino", game: "null"},
+	} {
+		t.Run(tc.casino, func(t *testing.T) {
+			secret := tc.casino + "-info-secret"
+			page := newStandIn(t, "session-id", secret)
+			env, regPath := isolatedEnv(t)
+			env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
+			file := casinoSessionFileSecure(t, tc.casino, secret)
+			id := startCasino(t, bin, env, file)
+			t.Cleanup(func() { stopID(t, bin, env, id) })
+			waitRunning(t, regPath, id)
+
+			stdout, stderr, code := runSessionInfo(t, bin, env, id)
+			if code != 0 || stderr != "" {
+				t.Fatalf("exit %d stderr %q stdout %q", code, stderr, stdout)
+			}
+			assertSessionLines(t, stdout, tc.casino, tc.game)
+		})
 	}
-	assertSessionLines(t, stdout, "onewin", "aviator")
 }
 
 func TestSessionInfoSeededRows(t *testing.T) {
