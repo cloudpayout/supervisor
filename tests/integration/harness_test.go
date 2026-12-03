@@ -85,6 +85,9 @@ func chromeAvailable() bool {
 
 func requireChrome(t *testing.T) {
 	t.Helper()
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	if !chromeAvailable() {
 		t.Skip("chrome not installed")
 	}

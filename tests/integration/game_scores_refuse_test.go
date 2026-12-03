@@ -70,6 +70,9 @@ func TestGameScoresNotRunning(t *testing.T) {
 }
 
 func TestGameScoresNotAviator(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -90,6 +93,9 @@ func TestGameScoresNotAviator(t *testing.T) {
 }
 
 func TestGameScoresEntering(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	secret := "scores-entering"
