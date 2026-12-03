@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"regexp"
 	"strings"
@@ -14,12 +15,14 @@ import (
 	"github.com/cloudpayout/supervisor/internal/casino"
 )
 
-// PlayPreferences are optional Aviator entry choices from a session file.
+// PlayPreferences are Aviator entry choices from a session file.
 // Currency empty means the first modal option. Demo false means real play.
+// AutoCashout is the required data.auto_cashout multiplier for onewin (024).
 type PlayPreferences struct {
-	Currency string
-	Demo     bool
-	Locale   string
+	Currency    string
+	Demo        bool
+	Locale      string
+	AutoCashout float64
 }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -68,6 +71,7 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 		Currency *string           `json:"currency"`
 		Demo     *bool             `json:"demo"`
 		Locale   *string           `json:"locale"`
+		Data     json.RawMessage   `json:"data"`
 	}
 	if err := dec.Decode(&doc); err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
@@ -86,6 +90,11 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
+	auto, err := autoCashout(found.ID, doc.Data)
+	if err != nil {
+		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
+	}
+	prefs.AutoCashout = auto
 	if len(doc.Cookies) < 1 {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: cookies must contain at least one cookie")
 	}
@@ -118,6 +127,41 @@ func preferences(currency *string, demo *bool, locale *string) (PlayPreferences,
 		prefs.Locale = *locale
 	}
 	return prefs, nil
+}
+
+// autoCashout enforces specs/024-cashout-for-aviator: onewin requires data.auto_cashout,
+// a finite JSON number >= 0, and no other keys under data.
+func autoCashout(casinoID string, raw json.RawMessage) (float64, error) {
+	trimmed := bytes.TrimSpace(raw)
+	present := len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
+	if casinoID != "onewin" {
+		if present {
+			return 0, fmt.Errorf("data is not supported")
+		}
+		return 0, nil
+	}
+	if !present {
+		return 0, fmt.Errorf("data is required")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.DisallowUnknownFields()
+	var data struct {
+		AutoCashout *float64 `json:"auto_cashout"`
+	}
+	if err := dec.Decode(&data); err != nil {
+		return 0, err
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return 0, fmt.Errorf("data: extra data")
+	}
+	if data.AutoCashout == nil {
+		return 0, fmt.Errorf("auto_cashout is required")
+	}
+	v := *data.AutoCashout
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, fmt.Errorf("auto_cashout must be a non-negative number")
+	}
+	return v, nil
 }
 
 func decodeCookie(raw json.RawMessage, now time.Time) (Cookie, error) {

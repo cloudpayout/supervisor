@@ -98,7 +98,7 @@ func TestGameScoresEntering(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin",
+		"casino":"onewin","data":{"auto_cashout":2.35},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	cmd := exec.Command(bin, "start", file, "--headless")

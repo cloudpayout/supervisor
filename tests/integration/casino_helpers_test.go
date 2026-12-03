@@ -53,15 +53,22 @@ func assertNoLiveForCasino(t *testing.T, casino, logPath string) {
 	}
 }
 
+func sessionData(casino string) string {
+	if casino == "onewin" {
+		return `,"data":{"auto_cashout":2.35}`
+	}
+	return ""
+}
+
 func casinoSessionFile(t *testing.T, casino, secret string) string {
 	t.Helper()
-	return writeSession(t, `{"casino":"`+casino+`","cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
+	return writeSession(t, `{"casino":"`+casino+`"`+sessionData(casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
 }
 
 func casinoSessionFileSecure(t *testing.T, casino, secret string) string {
 	t.Helper()
 	return writeSession(t, `{
-		"casino":"`+casino+`",
+		"casino":"`+casino+`"`+sessionData(casino)+`,
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 }

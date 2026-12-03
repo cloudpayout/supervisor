@@ -37,6 +37,7 @@ type standIn struct {
 	repeatDemoModal   bool
 	liveReadyShell    bool
 	spribeConfigError bool
+	omitCashout       bool
 	delayHistory      time.Duration
 	delayPills        time.Duration
 	history           []string
@@ -100,12 +101,12 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s</body></html>`, payoutsHTML(history, delayMS, pillMS))
+		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(r.URL.Query().Get("nocashout") == "1"))
 		return
 	}
 	if r.URL.Query().Get("frame") == "live" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s</body></html>`, payoutsHTML(history, delayMS, pillMS))
+		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(r.URL.Query().Get("nocashout") == "1"))
 		return
 	}
 	if r.URL.Query().Get("frame") == "configerr" {
@@ -152,6 +153,10 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	if s.spribeConfigError {
 		configErr = "true"
 	}
+	omitCashout := "false"
+	if s.omitCashout {
+		omitCashout = "true"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html><html><head><style>html,body{margin:0;width:100%%;height:100%%;background:%s}</style></head><body>
 %s
@@ -191,6 +196,7 @@ const block = %s;
 const delay = %d;
 const liveShell = %s;
 const configErr = %s;
+const omitCashout = %s;
 const demoModalDelay = %d;
 const repeatDemoModal = %s;
 let demoModalShows = 0;
@@ -213,6 +219,7 @@ function reveal() {
     src.searchParams.set('frame', '1');
     src.searchParams.set('marker', 'spribelaunch.com/aviator');
   }
+  if (omitCashout) src.searchParams.set('nocashout', '1');
   setTimeout(() => { frame.src = src.toString(); }, delay);
 }
 document.querySelector('[data-supervisor-play]').onclick = () => { ping('play', ''); reveal(); };
@@ -229,7 +236,7 @@ document.querySelector('[data-testid="game-demo-mode-modal-stay-in-demo-button"]
   }
 };
 </script>
-</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, demoModalDelay, repeatDemo)
+</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, omitCashout, demoModalDelay, repeatDemo)
 }
 
 func (s *standIn) hitsCopy() []standInHit {
@@ -264,6 +271,38 @@ func cookiePresent(header, name, value string) bool {
 		}
 	}
 	return false
+}
+
+// betControlHTML matches internal/worker/scripts/setting-autocashout.js selectors.
+func betControlHTML(omit bool) string {
+	if omit {
+		return ""
+	}
+	return `<div class="controls"><app-bet-control>
+<div class="navigation-switcher"><button type="button">Manual</button><button type="button" id="auto-tab">Auto</button></div>
+<div class="second-row d-none" id="auto-row"></div>
+<div class="cashout-block"><div class="cash-out-switcher"><app-ui-switcher><div class="off" id="cash-sw"></div></app-ui-switcher></div></div>
+<div class="cashout-spinner"><app-spinner><div class="input"><input id="cash-in" /></div></app-spinner></div>
+</app-bet-control></div>
+<script>
+function ping(kind, value) {
+  fetch('/supervisor-event?kind=' + encodeURIComponent(kind) + '&value=' + encodeURIComponent(value || ''));
+}
+document.getElementById('auto-tab').addEventListener('click', () => {
+  document.getElementById('auto-row').classList.remove('d-none');
+});
+document.getElementById('cash-sw').addEventListener('click', function () {
+  this.classList.remove('off');
+});
+document.getElementById('cash-in').addEventListener('input', function () {
+  const row = document.getElementById('auto-row');
+  const sw = document.getElementById('cash-sw');
+  const automatic = row && !row.classList.contains('d-none') ? '1' : '0';
+  const swState = sw && !sw.classList.contains('off') ? 'on' : 'off';
+  ping('autocashout-pane', 'automatic=' + automatic + ';switch=' + swState + ';multiplier=' + (this.value || ''));
+  ping('autocashout', this.value);
+});
+</script>`
 }
 
 func writeSession(t *testing.T, body string) string {
@@ -312,7 +351,12 @@ func debugLog(t *testing.T, regPath, id string) string {
 
 func waitGone(t *testing.T, regPath, id string) {
 	t.Helper()
-	deadline := time.Now().Add(70 * time.Second)
+	waitGoneWithin(t, regPath, id, 70*time.Second)
+}
+
+func waitGoneWithin(t *testing.T, regPath, id string, within time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(within)
 	for time.Now().Before(deadline) {
 		doc := readDoc(t, regPath)
 		present := false

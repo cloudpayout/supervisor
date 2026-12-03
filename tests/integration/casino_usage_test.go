@@ -35,7 +35,7 @@ func TestCasinoStartUsage(t *testing.T) {
 		t.Run(spec.casino, func(t *testing.T) {
 			env, regPath := isolatedEnv(t)
 			secret := spec.casino + "-usage-secret"
-			file := writeSession(t, `{"casino":"`+spec.casino+`","cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1"}]}`)
+			file := writeSession(t, `{"casino":"`+spec.casino+`"`+sessionData(spec.casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1"}]}`)
 
 			cases := [][]string{
 				{"start", "--session-file", file},

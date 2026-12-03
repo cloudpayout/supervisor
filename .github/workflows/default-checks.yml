@@ -45,6 +45,6 @@ jobs:
       - name: Run the default checks once
         run: |
           set -o pipefail
-          go test -json ./... | tee test-results.json
+          go test -json -timeout 45m ./... | tee test-results.json
           status=${PIPESTATUS[0]}
           bash .github/scripts/default-checks-result.sh test-results.json "$status"

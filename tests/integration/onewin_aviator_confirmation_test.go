@@ -13,12 +13,13 @@ func TestAviatorConfirm(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin",
+		"casino":"onewin","data":{"auto_cashout":2.35},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
 	waitRunning(t, regPath, id)
 	waitEntry(t, regPath, id, "ready")
+	waitStandInEvent(t, page, "autocashout-pane", "automatic=1;switch=on;multiplier=2.35")
 	assertStatusRunning(t, bin, env, id)
 	work := t.TempDir()
 	name := screenshotOnce(t, bin, env, work, id)
