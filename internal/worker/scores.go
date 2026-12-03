@@ -25,7 +25,8 @@ const (
 	scoresReadProbe        = 800 * time.Millisecond
 	scoresRefreshHandler   = 10 * time.Second
 	scoresTargetsProbe     = 3 * time.Second
-	scoresMaxTargetReads   = 12
+	scoresMaxTargetReads     = 12
+	scoresObserverPullPeriod = 2 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
 	ScoresSocketBudget = 15 * time.Second
 )
@@ -497,10 +498,17 @@ func (b *ScoresBinding) readScores(ctx context.Context) (bool, string) {
 }
 
 // InstallAviatorScoresObserver injects a bootstrap MutationObserver in the Spribe
-// game document. The bootstrap waits for .payouts-block, then watches .payout children.
-// Registry entry stays entering until the first binding snapshot or the 60s budget ends.
+// game document and seeds the in-memory snapshot when the strip is reachable.
+// Entry=ready is not gated on this goroutine; failure only affects push updates.
 func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 	deadline := time.Now().Add(scoresObserverBudget)
+	var lastPull time.Time
+	pullFrameTree := func() {
+		lastPull = time.Now()
+		// Same OOPIF frame-tree read as SCORES / game scores; binding-only install
+		// often misses aviator-next when CDP Targets list only the 1win tab.
+		b.Refresh(ctx)
+	}
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
 			return fmt.Errorf("scores unavailable")
@@ -518,6 +526,9 @@ func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 		if state == "ok" || state == "pending" {
 			b.markInstalled()
 		}
+		if lastPull.IsZero() || time.Since(lastPull) >= scoresObserverPullPeriod {
+			pullFrameTree()
+		}
 		if hasScoresSnapshot(b) {
 			return nil
 		}
@@ -526,6 +537,9 @@ func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 			return fmt.Errorf("scores unavailable")
 		case <-time.After(aviatorPollInterval):
 		}
+	}
+	if time.Since(lastPull) >= scoresObserverPullPeriod {
+		pullFrameTree()
 	}
 	if hasScoresSnapshot(b) {
 		return nil

@@ -193,6 +193,17 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				return err
 			}
 		}
+		// 024: configure the first bet pane before entry=ready and before scores.
+		if os.Getenv("SUPERVISOR_AUTOCASHOUT_DEBUG") == "1" {
+			sink.Notice("autocashout debug enabled")
+			BindAutoCashoutDebug(func(line string) { sink.Notice("autocashout: " + line) })
+		}
+		defer BindAutoCashoutDebug(nil)
+		if err := SetAutoCashout(taskCtx, prefs.AutoCashout); err != nil {
+			sink.Error(err.Error())
+			stopCapture(listenCancel, captureDone, socketPath)
+			return err
+		}
 		if err := reg.Update(func(doc *registry.Document) error {
 			i := doc.Find(id)
 			if i < 0 {
@@ -208,7 +219,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		sink.Notice("entry ready")
 		go func() {
 			if err := InstallAviatorScoresObserver(taskCtx, scores); err != nil {
-				sink.Error(err.Error())
+				sink.Notice("scores observer: " + err.Error())
 			}
 		}()
 		go scores.pollKnownTargets(taskCtx)

@@ -21,7 +21,7 @@ Slash commands live under `.grok/skills/` (native Grok project skills — `grok 
 | `/speckit-assess-intake` … `/speckit-assess-decide` | assess extension skills |
 | `/speckit-bug-assess`, `/speckit-bug-fix`, `/speckit-bug-test` | bug extension skills |
 | `/casino-support` | `casino-support/` |
-| `/aviator-oopif-scores-read` | `aviator-oopif-scores-read/` (slash-only; `disable-model-invocation`) |
+| `/aviator-oopif` | `aviator-oopif/` (live Spribe OOPIF: entry, scores, auto-cashout CDP) |
 
 Extension hook commands in skills use hyphens: `speckit.git.commit` → `/speckit-git-commit`. Invoke nested skills the way your session exposes them (`/speckit-...` or `/skill:speckit-...`).
 
