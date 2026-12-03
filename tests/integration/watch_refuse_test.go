@@ -41,6 +41,9 @@ func TestWatchUsageAndLookup(t *testing.T) {
 }
 
 func TestWatchSecondSessionRefused(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)

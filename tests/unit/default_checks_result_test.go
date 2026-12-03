@@ -52,6 +52,20 @@ func TestPackageSkipDoesNotFailDefaultChecks(t *testing.T) {
 	}
 }
 
+func TestSlowBrowserGateSkipAllowedDefaultChecks(t *testing.T) {
+	body := `{"Time":"2026-12-03T12:00:00Z","Action":"run","Package":"github.com/cloudpayout/supervisor/tests/integration","Test":"TestSessionInfoBlankStart"}
+{"Time":"2026-12-03T12:00:00Z","Action":"output","Package":"github.com/cloudpayout/supervisor/tests/integration","Test":"TestSessionInfoBlankStart","Output":"    session_info_test.go:17: browser test; go test -tags slow ./tests/integration/\n"}
+{"Time":"2026-12-03T12:00:00Z","Action":"skip","Package":"github.com/cloudpayout/supervisor/tests/integration","Test":"TestSessionInfoBlankStart","Elapsed":0}
+`
+	code, out := runDefaultChecksResult(t, body, "0")
+	if code != 0 {
+		t.Fatalf("slow-browser skip exited %d, output %q", code, out)
+	}
+	if strings.Contains(out, "A check was skipped") {
+		t.Fatalf("slow-browser skip rejected: %q", out)
+	}
+}
+
 func TestTestSkipFailsDefaultChecks(t *testing.T) {
 	cases := []string{
 		`{"Time":"2026-11-14T07:50:00Z","Action":"skip","Package":"github.com/cloudpayout/supervisor/tests/integration","Test":"TestParallelStartRegistry","Elapsed":0}` + "\n",

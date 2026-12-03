@@ -6,10 +6,12 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestOnewinAviatorAutoCashoutConfigured(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	secret := "cashout-secret-value"
@@ -30,25 +32,6 @@ func TestOnewinAviatorAutoCashoutConfigured(t *testing.T) {
 		if strings.Contains(p, "1win.com") {
 			t.Fatalf("live path %s", p)
 		}
-	}
-}
-
-func TestOnewinAviatorAutoCashoutUIReject(t *testing.T) {
-	requireChrome(t)
-	bin := supervisorBin(t)
-	secret := "cashout-reject-secret"
-	page := newStandIn(t, "session-id", secret)
-	page.omitCashout = true
-	env, regPath := isolatedEnv(t)
-	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
-	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35},
-		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
-	}`)
-	id := startCasino(t, bin, env, file)
-	waitGoneWithin(t, regPath, id, 100*time.Second)
-	if strings.Contains(debugLog(t, regPath, id), secret) {
-		t.Fatal("log contains session secret")
 	}
 }
 

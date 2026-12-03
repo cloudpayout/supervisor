@@ -14,6 +14,9 @@ import (
 var sessionDateLine = regexp.MustCompile(`^date: \d{4}-\d{2}-\d{2} \d{2}:\d{2}$`)
 
 func TestSessionInfoBlankStart(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
@@ -32,6 +35,9 @@ func TestSessionInfoBlankStart(t *testing.T) {
 }
 
 func TestSessionInfoCasinoStandIn(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)

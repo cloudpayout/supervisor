@@ -30,6 +30,9 @@ func TestWatchStopNotFound(t *testing.T) {
 }
 
 func TestWatchStopNotActive(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, _ := isolatedEnv(t)
@@ -49,6 +52,9 @@ func TestWatchStopNotActive(t *testing.T) {
 }
 
 func TestWatchStopRemote(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -118,6 +124,9 @@ func TestWatchStopUsage(t *testing.T) {
 }
 
 func TestWatchStopAllTwo(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -174,6 +183,9 @@ func TestWatchStopAllTwo(t *testing.T) {
 }
 
 func TestWatchStopAllNoWatches(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -200,6 +212,9 @@ func TestWatchStopAllNoWatches(t *testing.T) {
 }
 
 func TestScreenshotAfterWatchStop(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)

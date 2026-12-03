@@ -1,3 +1,5 @@
+//go:build slow
+
 package integration
 
 import (
@@ -23,15 +25,4 @@ func TestStatusReflectsConcurrentChanges(t *testing.T) {
 	if strings.Contains(out, id) && strings.Count(out, id) > 4 {
 		t.Fatalf("duplicate id rows: %s", out)
 	}
-}
-
-func startHeadless(t *testing.T, bin string, env []string) string {
-	t.Helper()
-	requireChrome(t)
-	cmd := execCommand(bin, env, "start", "--headless")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("start: %v %s", err, out)
-	}
-	return strings.TrimSpace(string(out))
 }

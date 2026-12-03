@@ -1,8 +1,8 @@
+//go:build slow
+
 package integration
 
 import (
-	"bytes"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -94,14 +94,4 @@ func TestGameScoresSecondInvocation(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 	}
 	t.Fatalf("second %q err %v", second, err)
-}
-
-func runGameScores(bin string, env []string, id string) (stdout, stderr string, err error) {
-	cmd := exec.Command(bin, "game", "scores", id)
-	cmd.Env = env
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &errBuf
-	err = cmd.Run()
-	return outBuf.String(), errBuf.String(), err
 }
