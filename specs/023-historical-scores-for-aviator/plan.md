@@ -71,8 +71,9 @@ internal/cli/
 
 internal/worker/
 ├── capture.go            # dispatch SCORES on unix socket
-├── scores.go             # binding listener, cache, observer install
-├── aviator.go            # hook InstallAviatorScores after entry ready
+├── spribe_probe.go       # shared Page.getFrameTree, target sort, isolated-world evaluate (023 + 024)
+├── scores.go             # binding listener, cache, observer install; calls spribe_probe
+├── aviator.go            # hook InstallAviatorScores after entry ready; aviatorTargetURL / aviatorTargetPriority
 └── run.go                # register binding before navigate; wire ScoresBinding
 
 internal/casino/

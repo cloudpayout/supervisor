@@ -6,25 +6,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
 
 const (
-	scoresBindingName    = "supervisorAviatorScores"
-	maxScoresJSON        = 64 << 10
-	scoresObserverBudget = 60 * time.Second
-	scoresReadProbe        = 800 * time.Millisecond
-	scoresRefreshHandler   = 10 * time.Second
-	scoresTargetsProbe     = 3 * time.Second
+	scoresBindingName        = "supervisorAviatorScores"
+	maxScoresJSON            = 64 << 10
+	scoresObserverBudget     = 60 * time.Second
+	scoresReadProbe          = 800 * time.Millisecond
+	scoresRefreshHandler     = 10 * time.Second
+	scoresTargetsProbe       = 3 * time.Second
 	scoresMaxTargetReads     = 12
 	scoresObserverPullPeriod = 2 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
@@ -33,12 +31,12 @@ const (
 
 // ScoresBinding holds the latest Aviator history snapshot from the page binding.
 type ScoresBinding struct {
-	mu          sync.Mutex
-	latest      []string
-	hasSnapshot bool
-	installed   bool
-	gameCtx       map[target.ID]context.Context
-	knownTargets  map[target.ID]string
+	mu           sync.Mutex
+	latest       []string
+	hasSnapshot  bool
+	installed    bool
+	gameCtx      map[target.ID]context.Context
+	knownTargets map[target.ID]string
 }
 
 // Apply stores a valid v1 snapshot payload. Malformed JSON, wrong version, or
@@ -354,13 +352,7 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 		return false
 	}
 	infos = b.mergeScoreTargets(infos)
-	slices.SortFunc(infos, func(a, b *target.Info) int {
-		pa, pb := aviatorTargetPriority(a.URL), aviatorTargetPriority(b.URL)
-		if pa != pb {
-			return pa - pb
-		}
-		return strings.Compare(a.URL, b.URL)
-	})
+	sortTargetsByAviatorPriority(infos)
 	var reads int
 	for _, info := range infos {
 		if !aviatorTargetURL(info.URL) {
@@ -384,70 +376,13 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 	return rootOK
 }
 
-func (b *ScoresBinding) frameTreeFrames(ctx context.Context) ([]*cdp.Frame, error) {
-	probe, cancel := context.WithTimeout(ctx, scoresTargetsProbe)
-	defer cancel()
-	var frames []*cdp.Frame
-	err := chromedp.Do(probe, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		res, err := cdp.Call(ctx, t, page.GetFrameTree, cdp.Empty{})
-		if err != nil {
-			return err
-		}
-		var walk func(*page.FrameTree)
-		walk = func(ft *page.FrameTree) {
-			if ft == nil {
-				return
-			}
-			if ft.Frame.ID != "" {
-				frames = append(frames, ft.Frame)
-			}
-			for _, child := range ft.ChildFrames {
-				walk(child)
-			}
-		}
-		if res.FrameTree != nil {
-			walk(res.FrameTree)
-		}
-		return nil
-	}))
-	return frames, err
-}
-
-func evaluateInFrame(ctx context.Context, frameID cdp.FrameID, js string) (string, error) {
-	var raw string
-	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		world, err := cdp.Call(ctx, t, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{
-			FrameID:   frameID,
-			WorldName: "supervisorScores",
-		})
-		if err != nil {
-			return err
-		}
-		var returnByValue = true
-		res, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{
-			Expression:    js,
-			ContextID:     world.ExecutionContextID,
-			ReturnByValue: &returnByValue,
-		})
-		if err != nil {
-			return err
-		}
-		if res.ExceptionDetails != nil {
-			return fmt.Errorf("evaluate exception")
-		}
-		if len(res.Result.Value) > 0 && res.Result.Value[0] == '"' {
-			_ = json.Unmarshal(res.Result.Value, &raw)
-			return nil
-		}
-		raw = string(res.Result.Value)
-		return nil
-	}))
-	return raw, err
-}
-
 // readScoresFrameTree evaluates readScoresJS in frames whose URL matches Aviator hosts.
+// Tree order is preserved (every matching frame until a strip is found). Frame
+// listing and isolated-world evaluate come from spribe_probe.go.
 func (b *ScoresBinding) readScoresFrameTree(ctx context.Context) (bool, string) {
-	frames, err := b.frameTreeFrames(ctx)
+	listCtx, listCancel := context.WithTimeout(ctx, scoresTargetsProbe)
+	frames, err := listPageFrames(listCtx)
+	listCancel()
 	if err != nil {
 		return false, "eval_err"
 	}
@@ -456,7 +391,9 @@ func (b *ScoresBinding) readScoresFrameTree(ctx context.Context) (bool, string) 
 			continue
 		}
 		probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
-		raw, evalErr := evaluateInFrame(probe, fr.ID, readScoresJS)
+		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
+			WorldName: "supervisorScores",
+		})
 		cancel()
 		if evalErr != nil || raw == "" {
 			continue

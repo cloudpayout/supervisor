@@ -6,8 +6,9 @@
 |---------|------|
 | Play URL entry, shell ready | `internal/worker/aviator.go` |
 | `aviatorTargetURL`, `aviatorTargetPriority` | `internal/worker/aviator.go` |
-| Scores refresh, frame tree, binding | `internal/worker/scores.go` |
-| Auto-cashout eval, frame pick | `internal/worker/autocashout.go` |
+| Shared frame tree, target sort, isolated-world eval, preferred-frame pick | `internal/worker/spribe_probe.go` |
+| Scores refresh, binding | `internal/worker/scores.go` |
+| Auto-cashout eval (calls the probe) | `internal/worker/autocashout.go` |
 | Bet pane script (Promise + observers) | `internal/worker/scripts/setting-autocashout.js` |
 | SCORES socket | `internal/worker/capture.go`, `internal/worker/run.go` |
 | Chrome / site isolation flags | `internal/browser/chromedp.go` |
@@ -35,7 +36,7 @@ Returns `""` when no `.payouts-block` in the evaluated document; else JSON array
 
 - Injected: `AUTO_CASHOUT_MULTIPLIER`, `AUTO_CASHOUT_DOM_WAIT_MS` (cap 55_000).
 - Go: `buildAutocashoutExpr`, `autocashoutBudget` 90s, `EvalAwaitPromise`.
-- Skip **aviaport** in frame pick when **aviator-next** is present.
+- Skip **aviaport** in `pickPreferredGameFrame` when **aviator-next** is present.
 
 ## Example log (success path)
 

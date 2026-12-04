@@ -15,7 +15,7 @@ Failure removes instance and profile (same as failed entry).
 
 ## Execution context
 
-- **Document**: Spribe game frame (`aviatorTargetURL` / `autocashoutGameFrameURL`), same probe order as historical scores (`scores.Refresh`): CDP targets by `aviatorTargetPriority`, then root-tab `Page.getFrameTree` + `evaluateInFrame` isolated world; stand-in `frame=1` / `frame=live`.
+- **Document**: Spribe game frame (`aviatorTargetURL` / `autocashoutGameFrameURL`). CDP helpers are `internal/worker/spribe_probe.go`, shared with historical scores (`scores.Refresh`): `sortTargetsByAviatorPriority`, then root-tab `listPageFrames` + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, await the script Promise). Auto-cashout calls `pickPreferredGameFrame` once per poll (`aviator-next` over `aviaport`). Scores tries every matching frame in tree order and does not use that picker. Stand-in `frame=1` / `frame=live` match `autocashoutGameFrameURL` only.
 - **Delivery**: Go embeds the file, prefixes `AUTO_CASHOUT_MULTIPLIER` and `AUTO_CASHOUT_DOM_WAIT_MS`, evaluates with `chromedp.EvalAwaitPromise`. The script uses `MutationObserver` (no busy-poll) to wait through the Spribe loader until bet panes and controls exist.
 
 ## DOM expectations (live)
