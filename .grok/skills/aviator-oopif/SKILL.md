@@ -44,6 +44,7 @@ Do **not** evaluate long scripts on the 1win top document. Do **not** attach to 
 | Entry ready (007) | `specs/007-enter-aviator-onewin/` | Shell: `app-root`, canvas, `.header__game-logo`; casino tab for currency/play |
 | Historical scores (023) | `specs/023-historical-scores-for-aviator/` | `.payouts-block` → `.payout` |
 | Auto cashout (024) | `specs/024-cashout-for-aviator/` | First `.controls app-bet-control`; `internal/worker/scripts/setting-autocashout.js` |
+| Wait-and-bet (025) | `specs/025-strategies-for-aviator/` | After `entry=ready`, worker strategy runner uses scores history and `internal/worker/scripts/place-bet.js` (first pane: `.btn.btn-success.bet`) |
 
 Worker lifecycle after session start: `EnterAviator` → optional demo dismiss → **`SetAutoCashout`** → `entry=ready` → scores observer.
 

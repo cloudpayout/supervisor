@@ -10,7 +10,7 @@ import (
 func TestStartRejectsHeaded(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b"}]}`)
+	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},"cookies":[{"name":"a","value":"b"}]}`)
 	cmd := exec.Command(bin, "start", "--headed", file)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
@@ -47,7 +47,7 @@ func TestStartRecordsHeadless(t *testing.T) {
 	}
 	stopID(t, bin, headlessEnv, headlessID)
 
-	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b","domain":"127.0.0.1","path":"/"}]}`)
+	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},"cookies":[{"name":"a","value":"b","domain":"127.0.0.1","path":"/"}]}`)
 	page := newStandIn(t, "a", "b")
 	fileEnv, fileReg := isolatedEnv(t)
 	fileEnv = append(fileEnv, "SUPERVISOR_PAGE_URL="+page.url)

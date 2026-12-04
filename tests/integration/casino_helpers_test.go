@@ -55,7 +55,7 @@ func assertNoLiveForCasino(t *testing.T, casino, logPath string) {
 
 func sessionData(casino string) string {
 	if casino == "onewin" {
-		return `,"data":{"auto_cashout":2.35}`
+		return `,"data":{"auto_cashout":2.35,"strategy":"threelow"}`
 	}
 	return ""
 }

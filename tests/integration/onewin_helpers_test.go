@@ -40,6 +40,8 @@ type standIn struct {
 	delayHistory      time.Duration
 	delayPills        time.Duration
 	history           []string
+	breakPane         bool
+	noBet             bool
 	mu                sync.Mutex
 	hits              []standInHit
 	paths             []string
@@ -85,6 +87,24 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%s", historyJSON(scores))
 		return
 	}
+	if r.URL.Path == "/supervisor-pane-state" {
+		s.mu.Lock()
+		broken := s.breakPane
+		s.mu.Unlock()
+		if broken {
+			fmt.Fprint(w, "break")
+		} else {
+			fmt.Fprint(w, "ok")
+		}
+		return
+	}
+	if r.URL.Path == "/supervisor-break-pane" {
+		s.mu.Lock()
+		s.breakPane = true
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.URL.Path == "/supervisor-history-append" {
 		s.mu.Lock()
 		s.history = append(s.history, r.URL.Query().Get("value"))
@@ -95,17 +115,19 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.paths = append(s.paths, r.URL.Path)
 	history := append([]string(nil), s.history...)
+	noBet := s.noBet
+	breakPane := s.breakPane
 	delayMS := int(s.delayHistory / time.Millisecond)
 	pillMS := int(s.delayPills / time.Millisecond)
 	s.mu.Unlock()
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML())
+		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(noBet, breakPane))
 		return
 	}
 	if r.URL.Query().Get("frame") == "live" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML())
+		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(noBet, breakPane))
 		return
 	}
 	if r.URL.Query().Get("frame") == "configerr" {
@@ -267,12 +289,17 @@ func cookiePresent(header, name, value string) bool {
 }
 
 // betControlHTML matches internal/worker/scripts/setting-autocashout.js selectors.
-func betControlHTML() string {
-	return `<div class="controls"><app-bet-control>
+func betControlHTML(noBet, _ bool) string {
+	disabled := ""
+	if noBet {
+		disabled = " disabled"
+	}
+	return fmt.Sprintf(`<div class="controls"><app-bet-control>
 <div class="navigation-switcher"><button type="button">Manual</button><button type="button" id="auto-tab">Auto</button></div>
 <div class="second-row d-none" id="auto-row"></div>
 <div class="cashout-block"><div class="cash-out-switcher"><app-ui-switcher><div class="off" id="cash-sw"></div></app-ui-switcher></div></div>
 <div class="cashout-spinner"><app-spinner><div class="input"><input id="cash-in" /></div></app-spinner></div>
+<button class="btn btn-success bet" type="button"%s>Bet</button>
 </app-bet-control></div>
 <script>
 function ping(kind, value) {
@@ -292,7 +319,17 @@ document.getElementById('cash-in').addEventListener('input', function () {
   ping('autocashout-pane', 'automatic=' + automatic + ';switch=' + swState + ';multiplier=' + (this.value || ''));
   ping('autocashout', this.value);
 });
-</script>`
+document.querySelector('.btn.btn-success.bet').addEventListener('click', () => ping('bet-placed', '1'));
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-pane-state');
+    if ((await r.text()) === 'break') {
+      document.getElementById('cash-sw').classList.add('off');
+      document.getElementById('cash-in').value = '';
+    }
+  } catch (e) {}
+}, 300);
+</script>`, disabled)
 }
 
 func writeSession(t *testing.T, body string) string {
@@ -479,4 +516,15 @@ func (s *standIn) appendHistory(score string) {
 	s.mu.Lock()
 	s.history = append(s.history, score)
 	s.mu.Unlock()
+}
+
+// advanceStandInRounds appends n completed multipliers below 2.00x.
+func advanceStandInRounds(t *testing.T, page *standIn, n int) {
+	t.Helper()
+	if n < 1 {
+		t.Fatalf("advanceStandInRounds: n=%d", n)
+	}
+	for i := 0; i < n; i++ {
+		page.appendHistory(fmt.Sprintf("1.%02dx", i+1))
+	}
 }
