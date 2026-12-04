@@ -23,7 +23,6 @@ const (
 	scoresReadProbe          = 800 * time.Millisecond
 	scoresRefreshHandler     = 10 * time.Second
 	scoresTargetsProbe       = 3 * time.Second
-	scoresMaxTargetReads     = 12
 	scoresObserverPullPeriod = 2 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
 	ScoresSocketBudget = 15 * time.Second
@@ -182,7 +181,7 @@ func (b *ScoresBinding) pollKnownTargets(ctx context.Context) {
 }
 
 func (b *ScoresBinding) noteTarget(id target.ID, url string) {
-	if b == nil || id == "" || !aviatorTargetURL(url) {
+	if b == nil || id == "" || !aviatorNextCDPTargetURL(url) {
 		return
 	}
 	b.mu.Lock()
@@ -352,16 +351,7 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 		return false
 	}
 	infos = b.mergeScoreTargets(infos)
-	sortTargetsByAviatorPriority(infos)
-	var reads int
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		if reads >= scoresMaxTargetReads {
-			break
-		}
-		reads++
+	if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
 		frameCtx, cancel := b.targetEvalContext(ctx, info.TargetID)
 		ok, _ := b.readScores(frameCtx)
 		cancel()
@@ -386,30 +376,28 @@ func (b *ScoresBinding) readScoresFrameTree(ctx context.Context) (bool, string) 
 	if err != nil {
 		return false, "eval_err"
 	}
-	for _, fr := range frames {
-		if fr == nil || !aviatorTargetURL(fr.URL) {
-			continue
-		}
-		probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
-		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
-			WorldName: "supervisorScores",
-		})
-		cancel()
-		if evalErr != nil || raw == "" {
-			continue
-		}
-		var scores []string
-		if err := json.Unmarshal([]byte(raw), &scores); err != nil || scores == nil {
-			continue
-		}
-		cp := append([]string(nil), scores...)
-		b.mu.Lock()
-		b.latest = cp
-		b.hasSnapshot = true
-		b.mu.Unlock()
-		return true, ""
+	fr := pickPreferredGameFrame(frames, aviatorNextCDPTargetURL)
+	if fr == nil {
+		return false, "empty"
 	}
-	return false, "empty"
+	probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
+	raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
+		WorldName: "supervisorScores",
+	})
+	cancel()
+	if evalErr != nil || raw == "" {
+		return false, "empty"
+	}
+	var scores []string
+	if err := json.Unmarshal([]byte(raw), &scores); err != nil || scores == nil {
+		return false, "empty"
+	}
+	cp := append([]string(nil), scores...)
+	b.mu.Lock()
+	b.latest = cp
+	b.hasSnapshot = true
+	b.mu.Unlock()
+	return true, ""
 }
 
 func (b *ScoresBinding) readScores(ctx context.Context) (bool, string) {
@@ -499,29 +487,27 @@ func installScoresInTargets(ctx context.Context, b *ScoresBinding) (string, erro
 	if err != nil {
 		return "wait", fmt.Errorf("scores unavailable")
 	}
-	best := "wait"
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		frameCtx, err := b.gameContext(ctx, info.TargetID)
-		if err != nil {
-			continue
-		}
-		probe, probeCancel := context.WithTimeout(frameCtx, 2*time.Second)
-		result, err := chromedp.Run(probe, chromedp.Evaluate[string](installScoresObserverJS))
-		probeCancel()
-		if err != nil {
-			continue
-		}
-		if result == "ok" {
-			return "ok", nil
-		}
-		if result == "pending" {
-			best = "pending"
-		}
+	info := pickFirstAviatorNextCDPTarget(infos)
+	if info == nil {
+		return "wait", nil
 	}
-	return best, nil
+	frameCtx, err := b.gameContext(ctx, info.TargetID)
+	if err != nil {
+		return "wait", nil
+	}
+	probe, probeCancel := context.WithTimeout(frameCtx, 2*time.Second)
+	result, err := chromedp.Run(probe, chromedp.Evaluate[string](installScoresObserverJS))
+	probeCancel()
+	if err != nil {
+		return "wait", nil
+	}
+	if result == "ok" {
+		return "ok", nil
+	}
+	if result == "pending" {
+		return "pending", nil
+	}
+	return "wait", nil
 }
 
 // ReadScoresResponse reads an OK JSON body or an ERR line.

@@ -6,9 +6,9 @@
 
 ## Summary
 
-Require `data.auto_cashout` on every `onewin` session file. After **`EnterAviator` succeeds** (007 “Aviator ready” — game shell reached, registry still `entering`), the worker runs embedded **`setting-autocashout.js`** in the **same CDP probe order as `scores.Refresh`** (sorted Spribe targets, then `Page.getFrameTree` + isolated-world evaluate), then sets registry `entry=ready`, then starts the 023 scores observer in a background goroutine. No new operator commands. Stand-in game-frame HTML gains bet-pane controls matching script selectors. Parse failures and configuration failures follow existing silent teardown rules for entry; a non-fatal scores-observer failure after `ready` does not tear down the instance.
+Require `data.auto_cashout` on every `onewin` session file. After **`EnterAviator` succeeds** (007 “Aviator ready” — game shell reached, registry still `entering`), the worker runs embedded **`setting-autocashout.js`** in the **same CDP probe order as `scores.Refresh`** (one **aviator-next** page target via regex, then `Page.getFrameTree` + `pickPreferredGameFrame` + isolated-world evaluate), then sets registry `entry=ready`, then starts the 023 scores observer in a background goroutine. No new operator commands. Stand-in game-frame HTML gains bet-pane controls matching script selectors. Parse failures and configuration failures follow existing silent teardown rules for entry; a non-fatal scores-observer failure after `ready` does not tear down the instance.
 
-**Post–MVP delivery (2026-12-03)**: Live 1win OOPIF (aviaport loader vs `aviator-next` game doc) required MutationObserver-based script waits, `EvalAwaitPromise`, `aviator-next` frame pick, and detach-safe target contexts; background scores install was aligned with `Refresh` so `game scores` and instance logs stay consistent. See [contracts/aviator-autocashout.md](./contracts/aviator-autocashout.md) and **Post-implementation design** below.
+**Post–MVP delivery (2026-12-03)**: Live 1win OOPIF (aviaport loader vs `aviator-next` game doc) required MutationObserver-based script waits, `EvalAwaitPromise`, aviator-next-only CDP/frame selection (regex host), and detach-safe target contexts; background scores install was aligned with `Refresh` so `game scores` and instance logs stay consistent. See [contracts/aviator-autocashout.md](./contracts/aviator-autocashout.md) and **Post-implementation design** below.
 
 ## Technical Context
 
@@ -73,11 +73,11 @@ specs/024-cashout-for-aviator/
 internal/worker/
 ├── scripts/
 │   └── setting-autocashout.js   # authoritative UI automation; async IIFE + MutationObserver
-├── spribe_probe.go              # shared frame tree, target sort, isolated-world evaluate, preferred-frame pick (023 + 024)
-├── autocashout.go               # go:embed, SetAutoCashout; calls spribe_probe (one frame per poll, AwaitPromise)
+├── spribe_probe.go              # aviator-next CDP URL regex, pickFirstAviatorNextCDPTarget, frame tree, isolated-world evaluate (023 + 024)
+├── autocashout.go               # go:embed, SetAutoCashout; calls spribe_probe (one target / one frame per poll, AwaitPromise)
 ├── autocashout_test.go          # URL helpers, retryable step mapping
-├── scores.go                    # Refresh / observer (023); calls spribe_probe (every matching frame, sync eval)
-├── aviator.go                   # entry; aviatorTargetURL / aviatorTargetPriority
+├── scores.go                    # Refresh / observer (023); same aviator-next probe family as 024
+├── aviator.go                   # entry; supplemental aviator-next CDP probe (007)
 └── run.go                       # SetAutoCashout before entry=ready; SUPERVISOR_AUTOCASHOUT_DEBUG
 
 internal/session/
@@ -126,8 +126,8 @@ Any failure in `SetAutoCashout` returns error from worker task → instance tear
 
 1. `//go:embed scripts/setting-autocashout.js`
 2. Prefix evaluate expression: `AUTO_CASHOUT_DOM_WAIT_MS` (capped, derived from poll deadline) + `AUTO_CASHOUT_MULTIPLIER` (JSON number) + embedded script body.
-3. **Probe order** (helpers in `internal/worker/spribe_probe.go`, same family as `ScoresBinding.Refresh`): `chromedp.Targets` sorted by `sortTargetsByAviatorPriority`; evaluate on dedicated Spribe page targets when present (skip `aviaport.` on this pass); else root tab `listPageFrames` (`Page.getFrameTree`) and `evaluateInIsolatedWorld` with isolated world **`supervisorAutoCashout`** and `AwaitPromise`.
-4. **Frame pick** (`pickPreferredGameFrame` + `autocashoutGameFrameURL`): one frame per poll; prefer **`aviator-next`**; skip **`aviaport`** loader URLs when the game doc is in the tree (live 1win). Scores keeps tree order and tries every matching frame; it does not call the picker.
+3. **Probe order** (helpers in `internal/worker/spribe_probe.go`, same family as `ScoresBinding.Refresh`): `pickFirstAviatorNextCDPTarget` on `chromedp.Targets` when a page URL matches `^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`; else root tab `listPageFrames` (`Page.getFrameTree`), **`pickPreferredGameFrame`** with `autocashoutGameFrameURL` (regex or stand-in `frame=1` / `frame=live`), and `evaluateInIsolatedWorld` with isolated world **`supervisorAutoCashout`** and `AwaitPromise`.
+4. **Frame / target scope**: at most **one** aviator-next CDP page target and **one** matching frame per poll. **Aviaport** loader and the 1win play tab are not evaluated on the target pass (OOPIF fallbacks use frame tree + isolated world).
 5. Target contexts use **`chromedp.WithDetachOnCancel`** (same detach-safe pattern as scores) so probe cancellation does not detach OOPIF targets.
 6. Script is an **async IIFE** returning a **Promise**; Go uses **`chromedp.EvalAwaitPromise`** (frame path: `runtime.Evaluate` + `AwaitPromise`). DOM readiness uses **MutationObserver** in JS—not fixed busy-poll loops through the Spribe loader.
 7. Outer loop: **90s** `autocashoutBudget`; retryable `step` tokens (e.g. `no_pane`) re-poll every **250ms**; non-retryable steps fail immediately (`autocashout:<step>`).
@@ -186,7 +186,7 @@ Delivered after tasks T001–T023 and live validation on 1win Aviator:
 |--------------------------|-----------------|-----------|
 | Single `evaluateInFrame`, **60s** budget | Poll loop **90s**, per-eval DOM wait up to **55s**, **250ms** retry interval | Loader → `aviator-next`; `no_pane` on aviaport until game doc mounts |
 | Static script / tight JS busy-wait | **MutationObserver** + **Promise**; Go **EvalAwaitPromise** | Rapid re-eval caused `evaluate exception`; panes appear asynchronously |
-| `aviatorTargetURL` probe only | **`pickPreferredGameFrame`** in `spribe_probe.go`: `aviator-next` over `aviaport`; targets sorted like scores | Same OOPIF class as historical scores bug loop 5 |
+| Broad `aviatorTargetURL` / sorted multi-target probe | **Single aviator-next host** via regex + `pickFirstAviatorNextCDPTarget`; frame tree uses same matcher | Avoids aviaport CDP noise; aligns 007 / 023 / 024 (2026-12 follow-up) |
 | Scores observer binding only | Throttled **`Refresh`** in `InstallAviatorScoresObserver`; non-fatal **NOTICE** on timeout | `game scores` already succeeds via `Refresh`; background `ERROR scores unavailable` was misleading |
 | Default `go test ./...` **10m** | **45m** package timeout in CI | Integration suite runtime >> 10 minutes |
 
