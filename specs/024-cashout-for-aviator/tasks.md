@@ -182,7 +182,11 @@ go test ./tests/integration/ -run TestOnewinAviatorConfirmation -v
 
 ## Notes
 
-- Task count: **23** (T001–T023)
+- Task count: **24** (T001–T024)
+
+## Phase 7: Shared Spribe probe
+
+- [x] T024 Move frame-tree listing, target sort, preferred-frame pick, target-URL match, and isolated-world evaluate from `internal/worker/autocashout.go` into `internal/worker/spribe_probe.go`. `SetAutoCashout` calls `listPageFrames`, `sortTargetsByAviatorPriority`, `pickPreferredGameFrame`, `matchTargetForFrameURL`, and `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). Scores (023 T029) uses the same list/sort/evaluate helpers. Operator cashout behavior unchanged (`contracts/aviator-autocashout.md`, plan § `SetAutoCashout`).
 - US1: **5** tasks (T009–T012 + foundational overlap T004–T007)
 - US2: **4** tasks (T013–T016)
 - US3: **3** tasks (T017–T019)

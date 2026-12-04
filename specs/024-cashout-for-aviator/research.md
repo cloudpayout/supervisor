@@ -22,7 +22,7 @@
 
 ## R3: Frame / evaluation target
 
-**Decision (revised 2026-12-03)**: Evaluate in the **same probe order as `scores.Refresh`**: priority-sorted Spribe CDP targets, then root `Page.getFrameTree` + isolated-world evaluate (`supervisorAutoCashout`). Prefer **`aviator-next`** over **`aviaport`** loader frames on live 1win. Use **`chromedp.WithDetachOnCancel`** on target sessions. See [plan.md](./plan.md) § `SetAutoCashout` — as built.
+**Decision (revised 2026-12-03)**: Evaluate through **`internal/worker/spribe_probe.go`**, the same helpers as `scores.Refresh`: `sortTargetsByAviatorPriority` on Spribe CDP targets, then `listPageFrames` (`Page.getFrameTree`) + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). **`pickPreferredGameFrame`** chooses one frame per poll and prefers **`aviator-next`** over **`aviaport`**. Scores calls the same list/sort/evaluate helpers and tries every matching frame in tree order. Use **`chromedp.WithDetachOnCancel`** on target sessions. See [plan.md](./plan.md) § `SetAutoCashout` — as built.
 
 **Rationale**: Script comment: “Run inside the Spribe game frame (not the casino top document).” Live OOPIF often omits Spribe from `GetTargets`; aviaport loader lacks bet panes until `aviator-next` mounts.
 

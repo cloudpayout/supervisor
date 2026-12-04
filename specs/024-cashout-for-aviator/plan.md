@@ -73,9 +73,10 @@ specs/024-cashout-for-aviator/
 internal/worker/
 ├── scripts/
 │   └── setting-autocashout.js   # authoritative UI automation; async IIFE + MutationObserver
-├── autocashout.go               # go:embed, SetAutoCashout, scores-aligned probes, EvalAwaitPromise
+├── spribe_probe.go              # shared frame tree, target sort, isolated-world evaluate, preferred-frame pick (023 + 024)
+├── autocashout.go               # go:embed, SetAutoCashout; calls spribe_probe (one frame per poll, AwaitPromise)
 ├── autocashout_test.go          # URL helpers, retryable step mapping
-├── scores.go                    # shared evaluateInFrame / Refresh (023; observer pull throttled post-ready)
+├── scores.go                    # Refresh / observer (023); calls spribe_probe (every matching frame, sync eval)
 ├── aviator.go                   # entry; aviatorTargetURL / aviatorTargetPriority
 └── run.go                       # SetAutoCashout before entry=ready; SUPERVISOR_AUTOCASHOUT_DEBUG
 
@@ -125,8 +126,8 @@ Any failure in `SetAutoCashout` returns error from worker task → instance tear
 
 1. `//go:embed scripts/setting-autocashout.js`
 2. Prefix evaluate expression: `AUTO_CASHOUT_DOM_WAIT_MS` (capped, derived from poll deadline) + `AUTO_CASHOUT_MULTIPLIER` (JSON number) + embedded script body.
-3. **Probe order** (same family as `ScoresBinding.Refresh`): `chromedp.Targets` merged with known Spribe IDs, sorted by `aviatorTargetPriority`; evaluate on dedicated Spribe page targets when present; else root tab `Page.getFrameTree` and `evaluateAutoCashoutInFrame` with isolated world **`supervisorAutoCashout`**.
-4. **Frame pick** (`pickAutocashoutFrame`): prefer **`aviator-next.spribegaming.com`**; skip **`aviaport`** loader URLs when game doc is in the tree (live 1win).
+3. **Probe order** (helpers in `internal/worker/spribe_probe.go`, same family as `ScoresBinding.Refresh`): `chromedp.Targets` sorted by `sortTargetsByAviatorPriority`; evaluate on dedicated Spribe page targets when present (skip `aviaport.` on this pass); else root tab `listPageFrames` (`Page.getFrameTree`) and `evaluateInIsolatedWorld` with isolated world **`supervisorAutoCashout`** and `AwaitPromise`.
+4. **Frame pick** (`pickPreferredGameFrame` + `autocashoutGameFrameURL`): one frame per poll; prefer **`aviator-next`**; skip **`aviaport`** loader URLs when the game doc is in the tree (live 1win). Scores keeps tree order and tries every matching frame; it does not call the picker.
 5. Target contexts use **`chromedp.WithDetachOnCancel`** (same detach-safe pattern as scores) so probe cancellation does not detach OOPIF targets.
 6. Script is an **async IIFE** returning a **Promise**; Go uses **`chromedp.EvalAwaitPromise`** (frame path: `runtime.Evaluate` + `AwaitPromise`). DOM readiness uses **MutationObserver** in JS—not fixed busy-poll loops through the Spribe loader.
 7. Outer loop: **90s** `autocashoutBudget`; retryable `step` tokens (e.g. `no_pane`) re-poll every **250ms**; non-retryable steps fail immediately (`autocashout:<step>`).
@@ -185,7 +186,7 @@ Delivered after tasks T001–T023 and live validation on 1win Aviator:
 |--------------------------|-----------------|-----------|
 | Single `evaluateInFrame`, **60s** budget | Poll loop **90s**, per-eval DOM wait up to **55s**, **250ms** retry interval | Loader → `aviator-next`; `no_pane` on aviaport until game doc mounts |
 | Static script / tight JS busy-wait | **MutationObserver** + **Promise**; Go **EvalAwaitPromise** | Rapid re-eval caused `evaluate exception`; panes appear asynchronously |
-| `aviatorTargetURL` probe only | **`pickAutocashoutFrame`**: `aviator-next` over `aviaport`; targets sorted like scores | Same OOPIF class as historical scores bug loop 5 |
+| `aviatorTargetURL` probe only | **`pickPreferredGameFrame`** in `spribe_probe.go`: `aviator-next` over `aviaport`; targets sorted like scores | Same OOPIF class as historical scores bug loop 5 |
 | Scores observer binding only | Throttled **`Refresh`** in `InstallAviatorScoresObserver`; non-fatal **NOTICE** on timeout | `game scores` already succeeds via `Refresh`; background `ERROR scores unavailable` was misleading |
 | Default `go test ./...` **10m** | **45m** package timeout in CI | Integration suite runtime >> 10 minutes |
 
