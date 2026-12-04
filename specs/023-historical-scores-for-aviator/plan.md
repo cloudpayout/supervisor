@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add operator commands **`supervisor game`** and **`supervisor game scores <instance-id>`** to print a one-shot snapshot of Aviator round multipliers visible in the history strip. The worker registers CDP binding **`supervisorAviatorScores` before the first navigation**, then after **Aviator ready** injects a game-frame script that observes `.payouts-block` with **MutationObserver** and pushes JSON snapshots to Go. The CLI dials **`SCORES`** on the existing per-instance capture Unix socket (003), parses `{"scores":[...]}`, and prints one trimmed line per value on stdout within 15 seconds. Eligibility: `running`, registered game **`aviator`**, registry **`entry=ready`** (refuse `entering`); headed/headless, demo/real, stand-in/live per clarifications. No registry schema change. Stand-in **`frame=live`** HTML gains `.payouts-block` / `.payout` seeds for default tests.
+Add operator commands **`supervisor game`** and **`supervisor game scores <instance-id>`** to print a one-shot snapshot of Aviator round multipliers visible in the history strip. The worker registers CDP binding **`supervisorAviatorScores` before the first navigation**, then after **Aviator ready** injects a game-frame script on the **aviator-next** CDP target / frame (regex host in [contracts/aviator-scores-binding.md](./contracts/aviator-scores-binding.md)) that observes `.payouts-block` with **MutationObserver** and pushes JSON snapshots to Go. `game scores` pull reads use the same single-target probe order before root-document fallback. The CLI dials **`SCORES`** on the existing per-instance capture Unix socket (003), parses `{"scores":[...]}`, and prints one trimmed line per value on stdout within 15 seconds. Eligibility: `running`, registered game **`aviator`**, registry **`entry=ready`** (refuse `entering`); headed/headless, demo/real, stand-in/live per clarifications. No registry schema change. Stand-in **`frame=live`** HTML gains `.payouts-block` / `.payout` seeds for default tests.
 
 ## Technical Context
 
@@ -71,9 +71,9 @@ internal/cli/
 
 internal/worker/
 ├── capture.go            # dispatch SCORES on unix socket
-├── spribe_probe.go       # shared Page.getFrameTree, target sort, isolated-world evaluate (023 + 024)
+├── spribe_probe.go       # aviator-next CDP URL regex, pickFirstAviatorNextCDPTarget, frame tree, isolated-world evaluate (023 + 024)
 ├── scores.go             # binding listener, cache, observer install; calls spribe_probe
-├── aviator.go            # hook InstallAviatorScores after entry ready; aviatorTargetURL / aviatorTargetPriority
+├── aviator.go            # entry; supplemental aviator-next CDP probe (007); aviatorTargetURL for legacy iframe src
 └── run.go                # register binding before navigate; wire ScoresBinding
 
 internal/casino/

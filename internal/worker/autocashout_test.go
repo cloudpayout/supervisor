@@ -7,8 +7,11 @@ func TestAutocashoutExecURL(t *testing.T) {
 		url  string
 		want bool
 	}{
-		{"https://launch.spribelaunch.com/aviator/foo", true},
-		{"https://aviaport.spribegaming.com/aviator", true},
+		{"https://aviator-next.spribegaming.com/", true},
+		{"https://aviator-next.spribegaming114.click/", true},
+		{"https://aviator-next.spribegaming115.click/?currency=MXN", true},
+		{"https://launch.spribelaunch.com/aviator/foo", false},
+		{"https://aviaport.spribegaming.com/aviator", false},
 		{"http://127.0.0.1/?frame=1", true},
 		{"https://1win.com/resources/game/aviator.html", false},
 		{"https://1win.com/es-MX/casino/", false},

@@ -15,7 +15,10 @@ Failure removes instance and profile (same as failed entry).
 
 ## Execution context
 
-- **Document**: Spribe game frame (`aviatorTargetURL` / `autocashoutGameFrameURL`). CDP helpers are `internal/worker/spribe_probe.go`, shared with historical scores (`scores.Refresh`): `sortTargetsByAviatorPriority`, then root-tab `listPageFrames` + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, await the script Promise). Auto-cashout calls `pickPreferredGameFrame` once per poll (`aviator-next` over `aviaport`). Scores tries every matching frame in tree order and does not use that picker. Stand-in `frame=1` / `frame=live` match `autocashoutGameFrameURL` only.
+- **Document**: Live Spribe game on **aviator-next** hosts only, plus loopback stand-ins. **Live URL** (case-insensitive): `^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)` (e.g. `https://aviator-next.spribegaming.com/`, `https://aviator-next.spribegaming115.click/`). **`autocashoutGameFrameURL`** is that regex **or** stand-in query markers `frame=1` / `frame=live`. CDP helpers are `internal/worker/spribe_probe.go`, shared with `scores.Refresh`:
+  1. `pickFirstAviatorNextCDPTarget` — one `type=page` target per poll when listed.
+  2. Root tab `listPageFrames` + `pickPreferredGameFrame` + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, await the script Promise); optional `WithTargetID` when frame URL matches a listed target (`matchTargetForFrameURL`).
+  The 1win play tab, **aviaport** loader, and other Spribe URLs outside the regex are not evaluated on the CDP target pass.
 - **Delivery**: Go embeds the file, prefixes `AUTO_CASHOUT_MULTIPLIER` and `AUTO_CASHOUT_DOM_WAIT_MS`, evaluates with `chromedp.EvalAwaitPromise`. The script uses `MutationObserver` (no busy-poll) to wait through the Spribe loader until bet panes and controls exist.
 
 ## DOM expectations (live)
