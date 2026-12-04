@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
@@ -626,13 +625,7 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 		return false
 	}
 	infos = b.mergeScoreTargets(infos)
-	slices.SortFunc(infos, func(a, b *target.Info) int {
-		pa, pb := aviatorTargetPriority(a.URL), aviatorTargetPriority(b.URL)
-		if pa != pb {
-			return pa - pb
-		}
-		return strings.Compare(a.URL, b.URL)
-	})
+	sortTargetsByAviatorPriority(infos)
 	prev := b.lastVisibleSnapshot()
 	var cands [][]string
 	var reads int
@@ -672,67 +665,6 @@ func (b *ScoresBinding) lastVisibleSnapshot() []string {
 	return copyScores(b.lastVisible)
 }
 
-func (b *ScoresBinding) frameTreeFrames(ctx context.Context) ([]*cdp.Frame, error) {
-	probe, cancel := context.WithTimeout(ctx, scoresTargetsProbe)
-	defer cancel()
-	var frames []*cdp.Frame
-	err := chromedp.Do(probe, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		res, err := cdp.Call(ctx, t, page.GetFrameTree, cdp.Empty{})
-		if err != nil {
-			return err
-		}
-		var walk func(*page.FrameTree)
-		walk = func(ft *page.FrameTree) {
-			if ft == nil {
-				return
-			}
-			if ft.Frame.ID != "" {
-				frames = append(frames, ft.Frame)
-			}
-			for _, child := range ft.ChildFrames {
-				walk(child)
-			}
-		}
-		if res.FrameTree != nil {
-			walk(res.FrameTree)
-		}
-		return nil
-	}))
-	return frames, err
-}
-
-func evaluateInFrame(ctx context.Context, frameID cdp.FrameID, js string) (string, error) {
-	var raw string
-	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		world, err := cdp.Call(ctx, t, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{
-			FrameID:   frameID,
-			WorldName: "supervisorScores",
-		})
-		if err != nil {
-			return err
-		}
-		var returnByValue = true
-		res, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{
-			Expression:    js,
-			ContextID:     world.ExecutionContextID,
-			ReturnByValue: &returnByValue,
-		})
-		if err != nil {
-			return err
-		}
-		if res.ExceptionDetails != nil {
-			return fmt.Errorf("evaluate exception")
-		}
-		if len(res.Result.Value) > 0 && res.Result.Value[0] == '"' {
-			_ = json.Unmarshal(res.Result.Value, &raw)
-			return nil
-		}
-		raw = string(res.Result.Value)
-		return nil
-	}))
-	return raw, err
-}
-
 func parseVisibleJSON(raw string) ([]string, bool) {
 	if raw == "" {
 		return nil, false
@@ -755,7 +687,9 @@ func (b *ScoresBinding) pullVisible(ctx context.Context) ([]string, bool) {
 }
 
 func (b *ScoresBinding) pullVisibleFrameTreeAll(ctx context.Context) [][]string {
-	frames, err := b.frameTreeFrames(ctx)
+	listCtx, listCancel := context.WithTimeout(ctx, scoresTargetsProbe)
+	frames, err := listPageFrames(listCtx)
+	listCancel()
 	if err != nil {
 		return nil
 	}
@@ -775,7 +709,9 @@ func (b *ScoresBinding) pullVisibleFrameTreeAll(ctx context.Context) [][]string 
 			continue
 		}
 		probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
-		raw, evalErr := evaluateInFrame(probe, fr.ID, readScoresJS)
+		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
+			WorldName: "supervisorScores",
+		})
 		cancel()
 		if evalErr != nil {
 			continue

@@ -78,7 +78,7 @@ Single Go module at repository root: `internal/session/`, `internal/worker/`, `t
 ### Tests for User Story 2
 
 - [x] T013 [P] [US2] Add `tests/integration/onewin_aviator_autocashout_parse_test.go` (or tables in `tests/unit/session_file_test.go` + start refusal): **`TestStartOnewinRejectsMissingData`** and **`TestStartOnewinRejectsBadAutoCashout`** — `start` with session missing `data`, empty `data`, negative `auto_cashout`, or extra `data` key → usage/parse failure, **no** registry row (US2 AC1, AC4, SC-002)
-- [x] T014 [P] [US2] Add stand-in variant in `tests/integration/onewin_aviator_autocashout_test.go`: **`TestOnewinAviatorAutoCashoutUIReject`** — disable cashout input or omit pane in frame URL query; instance removed, no `ready` within combined budget (US2 AC3, FR-005)
+- [x] T014 [P] [US2] Worker still removes the instance when auto-cashout fails (US2 AC3, FR-005). **`TestOnewinAviatorAutoCashoutUIReject`** was removed from the default suite because omitting the pane waited out the 90s autocashout budget on every `go test`. Parse refusals in `onewin_aviator_autocashout_test.go` still cover bad `data`.
 
 ### Implementation for User Story 2
 
@@ -182,7 +182,11 @@ go test ./tests/integration/ -run TestOnewinAviatorConfirmation -v
 
 ## Notes
 
-- Task count: **23** (T001–T023)
+- Task count: **24** (T001–T024)
+
+## Phase 7: Shared Spribe probe
+
+- [x] T024 Move frame-tree listing, target sort, preferred-frame pick, target-URL match, and isolated-world evaluate from `internal/worker/autocashout.go` into `internal/worker/spribe_probe.go`. `SetAutoCashout` calls `listPageFrames`, `sortTargetsByAviatorPriority`, `pickPreferredGameFrame`, `matchTargetForFrameURL`, and `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). Scores (023 T029) uses the same list/sort/evaluate helpers. Operator cashout behavior unchanged (`contracts/aviator-autocashout.md`, plan § `SetAutoCashout`).
 - US1: **5** tasks (T009–T012 + foundational overlap T004–T007)
 - US2: **4** tasks (T013–T016)
 - US3: **3** tasks (T017–T019)

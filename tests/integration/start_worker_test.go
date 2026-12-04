@@ -1,3 +1,5 @@
+//go:build slow
+
 package integration
 
 import (
@@ -33,11 +35,4 @@ func TestStartRegistersAndReachesRunning(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 	}
 	t.Fatalf("instance %s did not reach running", id)
-}
-
-func stopID(t *testing.T, bin string, env []string, id string) {
-	t.Helper()
-	cmd := exec.Command(bin, "stop", id)
-	cmd.Env = env
-	_, _ = cmd.CombinedOutput()
 }

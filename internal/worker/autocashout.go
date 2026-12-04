@@ -6,13 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
-	"github.com/chromedp/cdproto/cdp"
-	"github.com/chromedp/cdproto/page"
-	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
@@ -47,7 +43,9 @@ func autoCashoutStepRetryable(step string) bool {
 	return retryableAutoCashoutSteps[step]
 }
 
-// SetAutoCashout runs setting-autocashout.js in the same Spribe probe order as scores Refresh.
+// SetAutoCashout runs setting-autocashout.js through the shared Spribe probe
+// (spribe_probe.go): priority-sorted CDP targets, then one preferred frame from
+// Page.getFrameTree. Scores uses the same helpers and tries every matching frame.
 func SetAutoCashout(ctx context.Context, multiplier float64) error {
 	deadline, cancel := context.WithTimeout(ctx, autocashoutBudget)
 	defer cancel()
@@ -183,16 +181,7 @@ func evalAutoCashout(ctx context.Context, expr string, logTargets bool) (ok bool
 				)
 			}
 		}
-		slices.SortFunc(infos, func(a, b *target.Info) int {
-			if a == nil || b == nil {
-				return 0
-			}
-			pa, pb := aviatorTargetPriority(a.URL), aviatorTargetPriority(b.URL)
-			if pa != pb {
-				return pa - pb
-			}
-			return strings.Compare(a.URL, b.URL)
-		})
+		sortTargetsByAviatorPriority(infos)
 		for _, info := range infos {
 			if info == nil || info.Type != "page" || !autocashoutGameFrameURL(info.URL) {
 				continue
@@ -247,12 +236,14 @@ func evalAutoCashoutFrameTree(
 	infos []*target.Info,
 	consume autocashoutConsume,
 ) (finished bool, success bool, failStep string, sawGame bool) {
-	frames, err := pageFrames(ctx)
+	listCtx, listCancel := context.WithTimeout(ctx, autocashoutTargetsProbe)
+	frames, err := listPageFrames(listCtx)
+	listCancel()
 	if err != nil {
 		autocashoutDebug("frame_tree err=%v", err)
 		return false, false, "", sawGame
 	}
-	fr := pickAutocashoutFrame(frames)
+	fr := pickPreferredGameFrame(frames, autocashoutGameFrameURL)
 	if fr == nil {
 		return false, false, "", sawGame
 	}
@@ -264,89 +255,13 @@ func evalAutoCashoutFrameTree(
 		}
 	}
 	probe, probeCancel := autocashoutEvalProbe(ctx)
-	raw, evalErr := evaluateAutoCashoutInFrame(probe, fr.ID, expr)
+	raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, expr, isolatedWorldEval{
+		WorldName:    "supervisorAutoCashout",
+		AwaitPromise: true,
+	})
 	probeCancel()
 	f, s, st := consume("frame", fr.URL, raw, evalErr)
 	return f, s, st, sawGame
-}
-
-func pickAutocashoutFrame(frames []*cdp.Frame) *cdp.Frame {
-	var game []*cdp.Frame
-	hasNext := false
-	for _, fr := range frames {
-		if fr == nil || !autocashoutGameFrameURL(fr.URL) {
-			continue
-		}
-		u := strings.ToLower(fr.URL)
-		if strings.Contains(u, "aviator-next") {
-			hasNext = true
-		}
-		game = append(game, fr)
-	}
-	if len(game) == 0 {
-		return nil
-	}
-	slices.SortFunc(game, func(a, b *cdp.Frame) int {
-		return aviatorTargetPriority(a.URL) - aviatorTargetPriority(b.URL)
-	})
-	for _, fr := range game {
-		if hasNext && strings.Contains(strings.ToLower(fr.URL), "aviaport.") {
-			continue
-		}
-		return fr
-	}
-	return game[0]
-}
-
-func evaluateAutoCashoutInFrame(ctx context.Context, frameID cdp.FrameID, js string) (string, error) {
-	var raw string
-	err := chromedp.Do(ctx, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		world, err := cdp.Call(ctx, t, page.CreateIsolatedWorld, page.CreateIsolatedWorldParams{
-			FrameID:   frameID,
-			WorldName: "supervisorAutoCashout",
-		})
-		if err != nil {
-			return err
-		}
-		awaitPromise := true
-		returnByValue := true
-		res, err := cdp.Call(ctx, t, runtime.Evaluate, runtime.EvaluateParams{
-			Expression:    js,
-			ContextID:     world.ExecutionContextID,
-			ReturnByValue: &returnByValue,
-			AwaitPromise:  &awaitPromise,
-		})
-		if err != nil {
-			return err
-		}
-		if res.ExceptionDetails != nil {
-			return fmt.Errorf("evaluate exception")
-		}
-		if len(res.Result.Value) > 0 && res.Result.Value[0] == '"' {
-			_ = json.Unmarshal(res.Result.Value, &raw)
-			return nil
-		}
-		raw = string(res.Result.Value)
-		return nil
-	}))
-	return raw, err
-}
-
-func matchTargetForFrameURL(infos []*target.Info, frameURL string) (target.ID, bool) {
-	want := strings.ToLower(strings.TrimSpace(frameURL))
-	if want == "" {
-		return "", false
-	}
-	for _, info := range infos {
-		if info == nil || info.URL == "" {
-			continue
-		}
-		got := strings.ToLower(info.URL)
-		if got == want || strings.HasPrefix(got, want) || strings.HasPrefix(want, got) {
-			return info.TargetID, true
-		}
-	}
-	return "", false
 }
 
 func autocashoutTargetCtx(parent context.Context, id target.ID) (context.Context, context.CancelFunc) {
@@ -408,33 +323,4 @@ func truncateAutoCashoutRaw(raw string) string {
 		return raw
 	}
 	return raw[:max] + "…"
-}
-
-func pageFrames(ctx context.Context) ([]*cdp.Frame, error) {
-	probe, cancel := context.WithTimeout(ctx, autocashoutTargetsProbe)
-	defer cancel()
-	var frames []*cdp.Frame
-	err := chromedp.Do(probe, chromedp.Func(func(ctx context.Context, t *chromedp.Target) error {
-		res, err := cdp.Call(ctx, t, page.GetFrameTree, cdp.Empty{})
-		if err != nil {
-			return err
-		}
-		var walk func(*page.FrameTree)
-		walk = func(ft *page.FrameTree) {
-			if ft == nil {
-				return
-			}
-			if ft.Frame.ID != "" {
-				frames = append(frames, ft.Frame)
-			}
-			for _, child := range ft.ChildFrames {
-				walk(child)
-			}
-		}
-		if res.FrameTree != nil {
-			walk(res.FrameTree)
-		}
-		return nil
-	}))
-	return frames, err
 }

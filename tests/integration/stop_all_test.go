@@ -16,6 +16,9 @@ import (
 )
 
 func TestStopAllTwoInstances(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, _ := isolatedEnv(t)
@@ -176,6 +179,9 @@ func TestStopAllUsageErrors(t *testing.T) {
 }
 
 func TestStopAllSIGINT(t *testing.T) {
+	if !slowTestsEnabled() {
+		t.Skip("browser test; go test -tags slow ./tests/integration/")
+	}
 	requireChrome(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)

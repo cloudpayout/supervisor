@@ -1,6 +1,6 @@
 ---
 name: aviator-oopif
-description: How Supervisor reaches the live onewin Aviator game inside Spribe OOPIF iframes (aviaport loader, aviator-next game doc) via chromedp/CDP. Use for entry=entering, autocashout, game scores, chromedp.Targets vs frame tree, evaluateInFrame isolated world, EvalAwaitPromise, aviator-next vs aviaport, or when DOM works in DevTools but worker scripts see no_pane or evaluate exception.
+description: How Supervisor reaches the live onewin Aviator game inside Spribe OOPIF iframes (aviaport loader, aviator-next game doc) via chromedp/CDP. Use for entry=entering, autocashout, game scores, chromedp.Targets vs frame tree, spribe_probe, evaluateInIsolatedWorld, EvalAwaitPromise, aviator-next vs aviaport, or when DOM works in DevTools but worker scripts see no_pane or evaluate exception.
 ---
 
 # Aviator OOPIF (live 1win)
@@ -27,13 +27,13 @@ Stand-in tests use `SUPERVISOR_PAGE_URL` + `frame=1` / `frame=live` query marker
 
 ## Shared CDP probe order (scores + autocashout)
 
-Implementations in `internal/worker/scores.go` (`Refresh`) and `internal/worker/autocashout.go` (`evalAutoCashout`) align on:
+Shared CDP helpers live in `internal/worker/spribe_probe.go`. `internal/worker/scores.go` (`Refresh`) and `internal/worker/autocashout.go` (`evalAutoCashout`) both call them:
 
-1. **`chromedp.Targets`** — sort by `aviatorTargetPriority` (aviator-next → spribegaming → aviaport); skip `aviaport` for autocashout when aviator-next exists in tree; attach with `WithTargetID` + **`WithDetachOnCancel`**.
-2. **`Page.getFrameTree`** on the **root worker tab** (`taskCtx`) — for each frame with `aviatorTargetURL(frame.URL)`, prefer **aviator-next** over aviaport.
-3. **Evaluate in the game document:**
-   - **Scores read:** short synchronous `readScoresJS` in isolated world `supervisorScores` (`evaluateInFrame`).
-   - **Auto-cashout:** async `setting-autocashout.js` with **`chromedp.EvalAwaitPromise`** + `MutationObserver` waits (`supervisorAutoCashout` world or target main world).
+1. **`chromedp.Targets`** — `sortTargetsByAviatorPriority` (aviator-next → spribegaming → aviaport). Autocashout skips `aviaport` on the target pass. Attach with `WithTargetID` + **`WithDetachOnCancel`**.
+2. **`listPageFrames`** (`Page.getFrameTree` on the **root worker tab**). Scores tries every `aviatorTargetURL` frame in tree order. Autocashout calls **`pickPreferredGameFrame`** once per poll (aviator-next over aviaport, including stand-in `frame=1` / `frame=live`).
+3. **`evaluateInIsolatedWorld`:**
+   - **Scores read:** short synchronous `readScoresJS` in isolated world `supervisorScores`.
+   - **Auto-cashout:** async `setting-autocashout.js` with **`AwaitPromise`** + `MutationObserver` waits (`supervisorAutoCashout`), or `chromedp.EvalAwaitPromise` on a matched CDP target.
 
 Do **not** evaluate long scripts on the 1win top document. Do **not** attach to the play tab without `WithDetachOnCancel` (detaches root target).
 

@@ -183,3 +183,7 @@ tests/integration/game_scores_empty_test.go
 - [x] T026 Add `TestGameScoresDemoSession` in `tests/integration/game_scores_test.go` using stand-in demo flow (`demo: true` in session file, `Modo demo` path) and assert successful `game scores` output matches seeded history per **US1/AC6** and **FR-007b** (`partial`)
 - [x] T027 Extend `tests/integration/game_scores_refuse_test.go` with usage cases for `game scores` blank ID, extra args, bare `supervisor game`, and `supervisor game bet` (exit **2**, empty stdout) per **US2/AC1** and spec Edge Cases (`partial`)
 - [x] T028 In `internal/worker/scores.go` `ScoresBinding.Apply`, decode CDP `Runtime.bindingCalled` `payload` as the JSON argument array when the direct snapshot object parse fails (first string element), and add unit coverage for both payload shapes per `specs/023-historical-scores-for-aviator/contracts/aviator-scores-binding.md` (`partial`)
+
+## Phase 8: Shared Spribe probe
+
+- [x] T029 Move `Page.getFrameTree` listing, CDP target sort, and isolated-world `Runtime.evaluate` into `internal/worker/spribe_probe.go` (`listPageFrames`, `sortTargetsByAviatorPriority`, `evaluateInIsolatedWorld`, world `supervisorScores`). `ScoresBinding.Refresh` / `readScoresFrameTree` call those helpers and still try every `aviatorTargetURL` frame in tree order. `pickPreferredGameFrame` stays the 024 one-frame picker. Operator `game scores` behavior unchanged (`contracts/aviator-scores-binding.md`).

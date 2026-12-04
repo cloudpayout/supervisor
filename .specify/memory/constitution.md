@@ -117,6 +117,22 @@ Command choice MUST follow `.specify/memory/workflow.md`.
   lifecycle those commands control, before that behavior is complete.
 - Default tests MUST run without a live casino site. A check that drives a
   real game MUST be marked external and MUST NOT gate the default test run.
+- **Default verification for agents, pre-commit, and CI MUST use a fast test
+  run that does not launch browsers.** The ordinary command is `go test ./...`
+  (or the repository’s equivalent default-checks invocation). Integration
+  tests that start Chrome, chromedp, or the bundled headless shell MUST NOT
+  run in that default selection. Those tests MUST be excluded with the
+  `slow` build tag (for example `//go:build slow` on their files) or an
+  equivalent mechanism documented in the repo.
+- Agents and operators performing routine verification (implement, bug-test,
+  converge, local sanity checks) MUST run the default fast suite first and
+  MUST treat it as the performance gate. They MUST NOT substitute a full
+  browser integration run when the task only requires default verification.
+- When browser integration coverage is required before merge, it MUST be run
+  explicitly—for example `go test -tags slow -timeout 45m ./tests/integration/`
+  or the documented slow-suite command—with Chrome and
+  `bin/chrome-headless-shell` available. That run MUST NOT be implied by
+  `go test ./...` alone.
 
 ## Governance
 
@@ -142,4 +158,4 @@ Plans, tasks, and reviews MUST check compliance with this constitution. A MUST
 violation is a blocking defect. Extra complexity beyond these principles MUST
 be justified in the feature plan.
 
-**Version**: 1.3.0 | **Ratified**: 2026-10-29 | **Last Amended**: 2026-12-01
+**Version**: 1.4.0 | **Ratified**: 2026-10-29 | **Last Amended**: 2026-12-03
