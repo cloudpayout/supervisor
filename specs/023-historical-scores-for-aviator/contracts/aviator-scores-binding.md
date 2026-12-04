@@ -53,10 +53,10 @@ Rules:
 | Step | Rule |
 |------|------|
 | Parse | `json.Unmarshal` payload; require `v==1`, `kind=="snapshot"`, `scores` array |
-| Store | Replace `latest` score list atomically |
+| Store | Merge visible `scores` into the session log (**025**); do not replace the session with the visible strip |
 | Log | Malformed payloads at debug/error; never write to operator stdout |
 
-Max payload **64 KiB** per event.
+**025**: `SCORES` / `game scores` return the session log. A **64 KiB** note on a single page event does **not** cap the session snapshot or socket response. See [025 scores-socket](../../025-accumulated-aviator-scores/contracts/scores-socket.md).
 
 ## Installation context
 

@@ -1,0 +1,159 @@
+package worker
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestMergeVisibleIntoSessionRolling(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"1x", "2x", "3x"})
+	b.mergeVisibleIntoSession([]string{"2x", "3x", "4x"})
+	body, err := b.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(body)
+	for _, want := range []string{"1x", "2x", "3x", "4x"} {
+		if !strings.Contains(got, `"`+want+`"`) {
+			t.Fatalf("missing %s in %s", want, got)
+		}
+	}
+	if strings.Count(got, "2x") != 1 || strings.Count(got, "3x") != 1 {
+		t.Fatalf("duplicates in %s", got)
+	}
+}
+
+func TestMergeVisibleDuplicateNoGrowth(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"1.63x", "1.37x"})
+	b.mergeVisibleIntoSession([]string{"1.63x", "1.37x"})
+	if len(b.session) != 2 {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestMergeVisibleEmptyPreservesSession(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"1.63x"})
+	b.mergeVisibleIntoSession(nil)
+	body, err := b.SnapshotJSON()
+	if err != nil || !strings.Contains(string(body), "1.63x") {
+		t.Fatalf("body %s err %v", body, err)
+	}
+	if len(b.session) != 1 {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestBeginSessionRecordingClearsPreReady(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"0.50x"})
+	b.BeginSessionRecording()
+	if _, err := b.SnapshotJSON(); err == nil || err.Error() != "aviator not ready" {
+		t.Fatalf("after reset err %v", err)
+	}
+	b.mergeVisibleIntoSession([]string{"1.10x"})
+	body, err := b.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != `{"scores":["1.10x"]}` {
+		t.Fatalf("body %s", body)
+	}
+}
+
+func TestMergeVisibleNewRoundAfterRolledStrip(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"1.10x", "2.50x", "4.00x"})
+	b.mergeVisibleIntoSession([]string{"2.50x", "4.00x"})
+	b.mergeVisibleIntoSession([]string{"2.50x", "4.00x", "6.00x"})
+	body, err := b.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(body)
+	if !strings.Contains(got, "6.00x") || !strings.Contains(got, "1.10x") {
+		t.Fatalf("session missing rounds: %s", got)
+	}
+}
+
+func TestMergeVisibleFirstSnapshot(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"9.99x"})
+	if len(b.session) != 1 || b.session[0] != "9.99x" || !b.hasSnapshot {
+		t.Fatalf("session %v has %v", b.session, b.hasSnapshot)
+	}
+}
+
+func TestMergeVisibleFullStripRepublishNoDuplicate(t *testing.T) {
+	block := []string{
+		"3.18x", "1.04x", "1.01x", "1.56x", "77.84x",
+	}
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession(block)
+	b.mergeVisibleIntoSession(append([]string(nil), block...))
+	if len(b.session) != len(block) {
+		t.Fatalf("session len %d want %d: %v", len(b.session), len(block), b.session)
+	}
+}
+
+func TestMergeVisibleInsertBeforeStableSuffix(t *testing.T) {
+	b := &ScoresBinding{}
+	first := []string{"3.18x", "1.04x", "1.26x", "1.16x", "3.24x", "77.84x"}
+	b.mergeVisibleIntoSession(first)
+	b.mergeVisibleIntoSession([]string{"3.18x", "1.04x", "1.26x", "4.66x", "1.16x", "3.24x", "77.84x"})
+	b.mergeVisibleIntoSession([]string{"3.18x", "1.04x", "1.26x", "1.00x", "1.55x", "4.66x", "1.16x", "3.24x", "77.84x"})
+	b.mergeVisibleIntoSession([]string{"3.18x", "1.04x", "1.26x", "1.00x", "1.55x", "4.66x", "1.16x", "3.24x", "77.84x"})
+	want := []string{"3.18x", "1.04x", "1.26x", "1.16x", "3.24x", "77.84x", "4.66x", "1.55x", "1.00x"}
+	if !slicesEqual(b.session, want) {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestPickScoreWindowPrefersInsertedStrip(t *testing.T) {
+	prev := []string{"3.18x", "1.26x", "1.16x", "77.84x"}
+	stale := append([]string(nil), prev...)
+	fresh := []string{"3.18x", "1.26x", "4.66x", "1.16x", "77.84x"}
+	got := pickScoreWindow(prev, [][]string{stale, fresh})
+	if !slicesEqual(got, fresh) {
+		t.Fatalf("picked %v", got)
+	}
+}
+
+func slicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestMergeVisibleZeroOverlapDoesNotAppendFullStrip(t *testing.T) {
+	block := []string{"3.18x", "1.04x", "1.01x", "1.56x", "77.84x"}
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession(block)
+	b.lastVisible = []string{"4.66x", "1.16x", "3.24x", "77.84x"}
+	b.mergeVisibleIntoSession(append([]string(nil), block...))
+	if len(b.session) != len(block) {
+		t.Fatalf("session len %d want %d: %v", len(b.session), len(block), b.session)
+	}
+}
+
+func TestMergeVisibleRepublishThenNewTailOnly(t *testing.T) {
+	b := &ScoresBinding{}
+	w := []string{"1.00x", "2.00x", "3.00x"}
+	b.mergeVisibleIntoSession(w)
+	b.mergeVisibleIntoSession(append([]string(nil), w...))
+	b.mergeVisibleIntoSession([]string{"2.00x", "3.00x", "4.00x"})
+	if len(b.session) != 4 {
+		t.Fatalf("session %v", b.session)
+	}
+	if b.session[3] != "4.00x" {
+		t.Fatalf("session %v", b.session)
+	}
+}
