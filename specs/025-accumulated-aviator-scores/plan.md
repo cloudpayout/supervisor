@@ -111,16 +111,15 @@ On each ingest, compare **previous visible strip** `P` (`lastVisible`, empty on 
 
 1. If `V` is empty, do not truncate the session log `A`.
 2. If `V` equals `P`, no append.
-3. If `P` still occurs in order inside `V`, append **only** the inserted pills (live Aviator: stable prefix/suffix, new round inserted before tail).
-4. Else if a genuine rolling strip: longest suffix of `P` equals prefix of `V` → append unseen tail; reject one-pill false overlap on long windows.
-5. Else at most one new tail pill when alignment fails and the newest pill changed; never append all of `V` when overlap is zero.
-6. Reject appending a chunk already contiguous in `A`; store `lastVisible = V`.
+3. Take the longest contiguous core of `P` that still occurs in order inside `V` after dropping a head and/or a tail. Append only the pills in `V` outside that match. A core shorter than one third of a long `P`, with more than two extras, is ignored.
+4. Never append all of `V` when no core matches.
+5. Update `P` only when alignment matched or this was the first snapshot.
 
-**Implementation note (live bugfix)**: naive `A[len(A)-k:] == V[:k]` with `k=0` in Go implies `V[0:]`, i.e. the **full** strip—this caused repeated ~30-line blocks; **FR-013** forbids that.
+**Implementation note (live bugfix)**: naive `A[len(A)-k:] == V[:k]` with `k=0` in Go implies `V[0:]`, i.e. the **full** strip—this caused repeated ~30-line blocks; **FR-013** forbids that. Stopping after a four-pill slide left the session stuck on the first window.
 
 ### Refresh candidate selection
 
-`Refresh` still probes prioritized Aviator CDP targets, frame tree, then root (`readScoresJS`). Collect non-empty candidates, then **`pickScoreWindow(lastVisible, candidates)`**: prefer the candidate with strongest prefix continuity with `P`, breaking ties toward a candidate that contains visible inserts. Merge **once** with the chosen strip (not once per target, not “longest wins” across unrelated DOM trees).
+`Refresh` uses the auto-cashout game document, not every Spribe target: one `pickFirstAviatorNextCDPTarget` read on a fresh session, one `pickPreferredGameFrame` read (`autocashoutGameFrameURL`), then the root document. **`pickScoreWindow(lastVisible, candidates)`** keeps a candidate that adds pills over an exact copy of `P`. Merge **once**. Aviaport is not a candidate.
 
 **Reset**: New `ScoresBinding` or explicit reset when worker begins Aviator scores recording after `entry=ready` (session empty).
 

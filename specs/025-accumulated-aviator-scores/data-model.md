@@ -30,7 +30,7 @@ Same fields and eligibility as **023** (`running`, `casino` → game `aviator`, 
 | Input | Output |
 |-------|--------|
 | `visible []string` from DOM/binding | Updates `session`, `lastVisible` per [aviator-scores-session.md](./contracts/aviator-scores-session.md) (insert + rolling tail + dedup) |
-| `Refresh` | Collects candidate strips; one `pickScoreWindow` → single merge |
+| `Refresh` | Aviator-next target, one game frame, root document; `pickScoreWindow` keeps the strip that adds pills; one merge |
 
 | Invariant | Rule |
 |-----------|------|

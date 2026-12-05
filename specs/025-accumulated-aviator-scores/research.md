@@ -10,15 +10,15 @@
 
 ## R2: Merge algorithm (visible strip delta)
 
-**Decision**: Merge using **previous visible strip** `P` (`lastVisible`) and new visible strip `V`, with session log `A` for dedup and rolling fallback—see [contracts/aviator-scores-session.md](./contracts/aviator-scores-session.md).
+**Decision**: Merge using **previous visible strip** `P` (`lastVisible`) and new visible strip `V`. Keep the longest in-order core of `P` still present in `V` and append only the other pills. See [contracts/aviator-scores-session.md](./contracts/aviator-scores-session.md).
 
 **Rationale**:
 
-- **Stand-in rolling cap**: `P=[2.0x,3.0x]`, `V=[2.0x,3.0x,4.0x]` → rolling tail → append `4.0x`.
-- **Live insert-before-suffix** (observed 2026-12-04): head and tail pills unchanged while a new multiplier appears before the tail; `P` is a subsequence of `V` → append only inserted pills, not `V` wholesale.
+- **Stand-in rolling cap**: `P=[2.0x,3.0x]`, `V=[2.0x,3.0x,4.0x]` → core is the first two pills → append `4.0x`.
+- **Live insert or multi-pill slide** (observed 2026-12-04): the window can insert before a stable tail or drop many head pills between `game scores` calls. A four-pill drop limit left the session on the first window. The longest core still appends only the new pills.
 - **Session-only suffix overlap** (`A` vs `V`) is insufficient on live and is **unsafe** when `k=0` because `V[k:]` is the full array in Go.
 
-**Alternatives considered**: Session-only suffix overlap (rejected after live: misses inserts and duplicated full windows). Replace when `len(V) < len(P)` (rejected: loses dropped head from session). Hash round IDs (rejected: not in DOM).
+**Alternatives considered**: Session-only suffix overlap (rejected after live: misses inserts and duplicated full windows). Cap the slide at four pills (rejected: list stopped updating). Replace when `len(V) < len(P)` (rejected: loses dropped head from session). Hash round IDs (rejected: not in DOM).
 
 **Edge handling**:
 
@@ -29,7 +29,7 @@
 
 ## R8: Live `.payouts-block` update pattern
 
-**Decision**: Treat live strip updates as **ordered subsequence insert** before a stable suffix when `P` embeds in `V`; otherwise use rolling-tail alignment between `P` and `V`.
+**Decision**: Treat every live update as a window slide against `P`: longest in-order core, append the unmatched pills in `V`. That covers insert-before-suffix, head drop, and a slide of many pills.
 
 **Evidence**: Operator `instance.log` showed repeated blocks of the same ~30 multipliers when merge used zero-overlap full append; after inserts were handled, new rounds recorded without block replay.
 
@@ -37,11 +37,11 @@
 
 ## R9: `Refresh` multi-target reads
 
-**Decision**: Collect all successful `readScoresJS` results from prioritized targets + frame tree + root; **`pickScoreWindow(P, candidates)`** chooses one strip to merge.
+**Decision**: Read only the auto-cashout game document: `pickFirstAviatorNextCDPTarget` on a fresh session, one `pickPreferredGameFrame` (`autocashoutGameFrameURL`), then the root document. **`pickScoreWindow(P, candidates)`** keeps a strip that adds pills over an exact copy of `P`.
 
-**Rationale**: “First target wins” missed the game OOPIF; “longest wins” picked stale duplicate DOM. Continuity with `P` matches observer push semantics.
+**Rationale**: “First non-empty aviator-next target” kept returning the strip from load and never consulted the frame that was updating. Walking every `aviatorTargetURL` (including Aviaport) mixed in a loader strip that does not move. Reusing the observer’s long-lived target session also repeated the first read.
 
-**Alternatives considered**: Longest visible array (rejected: stale/cache DOM). Merge every target in one `Refresh` (rejected: multiplied duplicates).
+**Alternatives considered**: Longest visible array (rejected: stale/cache DOM). Merge every target in one `Refresh` (rejected: multiplied duplicates). First non-empty aviator-next target only (rejected: list stopped updating).
 
 ## R3: When the session log starts and resets
 

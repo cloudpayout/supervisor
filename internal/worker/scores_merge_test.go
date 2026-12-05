@@ -98,6 +98,52 @@ func TestMergeVisibleFullStripRepublishNoDuplicate(t *testing.T) {
 	}
 }
 
+func TestMergeVisibleSlideWindowHeadDrop(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"2.00x", "3.00x", "4.00x", "5.00x", "6.00x"})
+	b.mergeVisibleIntoSession([]string{"3.00x", "4.00x", "5.00x", "9.99x", "6.00x"})
+	if !slicesEqual(b.session, []string{"2.00x", "3.00x", "4.00x", "5.00x", "6.00x", "9.99x"}) {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestMergeVisibleStaleReadDoesNotPoisonLastVisible(t *testing.T) {
+	b := &ScoresBinding{}
+	fresh := []string{"1.00x", "2.00x", "3.00x", "4.00x", "5.00x", "6.00x", "7.00x", "8.00x", "9.00x"}
+	b.mergeVisibleIntoSession(fresh)
+	stale := []string{"9.90x", "8.80x", "7.70x", "6.60x", "5.50x", "4.40x", "3.30x", "2.20x", "1.10x"}
+	b.mergeVisibleIntoSession(stale)
+	if !slicesEqual(b.lastVisible, fresh) {
+		t.Fatalf("lastVisible poisoned: %v", b.lastVisible)
+	}
+	if len(b.session) != len(fresh) {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestMergeVisibleLargeWindowShift(t *testing.T) {
+	b := &ScoresBinding{}
+	prev := []string{"1.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "1.80x", "1.90x", "2.00x", "2.10x"}
+	b.mergeVisibleIntoSession(prev)
+	next := append(append([]string{}, prev[6:11]...), "9.99x", "8.88x", "7.77x", "6.66x", "5.55x", "4.44x")
+	b.mergeVisibleIntoSession(next)
+	if b.session[len(b.session)-1] != "4.44x" {
+		t.Fatalf("session %v", b.session)
+	}
+	if len(b.session) != len(prev)+6 {
+		t.Fatalf("len %d session %v", len(b.session), b.session)
+	}
+}
+
+func TestMergeVisibleNewestFirstSlide(t *testing.T) {
+	b := &ScoresBinding{}
+	b.mergeVisibleIntoSession([]string{"5.00x", "4.00x", "3.00x", "2.00x", "1.00x"})
+	b.mergeVisibleIntoSession([]string{"6.00x", "5.00x", "4.00x", "3.00x", "2.00x"})
+	if !slicesEqual(b.session, []string{"5.00x", "4.00x", "3.00x", "2.00x", "1.00x", "6.00x"}) {
+		t.Fatalf("session %v", b.session)
+	}
+}
+
 func TestMergeVisibleInsertBeforeStableSuffix(t *testing.T) {
 	b := &ScoresBinding{}
 	first := []string{"3.18x", "1.04x", "1.26x", "1.16x", "3.24x", "77.84x"}
@@ -118,6 +164,21 @@ func TestPickScoreWindowPrefersInsertedStrip(t *testing.T) {
 	got := pickScoreWindow(prev, [][]string{stale, fresh})
 	if !slicesEqual(got, fresh) {
 		t.Fatalf("picked %v", got)
+	}
+}
+
+func TestPickScoreWindowStaleEqualDoesNotBeatInsert(t *testing.T) {
+	prev := make([]string, 0, 30)
+	for i := 0; i < 28; i++ {
+		prev = append(prev, "1.01x")
+	}
+	prev = append(prev, "3.24x", "77.84x")
+	stale := append([]string(nil), prev...)
+	fresh := append([]string(nil), prev...)
+	fresh = append(fresh[:26], append([]string{"4.66x"}, fresh[26:]...)...)
+	got := pickScoreWindow(prev, [][]string{stale, fresh})
+	if !slicesEqual(got, fresh) {
+		t.Fatalf("picked stale window: len %d vs %d", len(got), len(fresh))
 	}
 }
 

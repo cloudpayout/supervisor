@@ -27,7 +27,7 @@ Single Go module at repository root: `internal/session/`, `internal/worker/`, `t
 
 **Purpose**: Lock contracts before code changes
 
-- [x] T001 Review `specs/024-cashout-for-aviator/contracts/session-file.md`, `specs/024-cashout-for-aviator/contracts/aviator-autocashout.md`, `specs/024-cashout-for-aviator/research.md`, and `specs/024-cashout-for-aviator/plan.md`: `onewin` sessions **require** `data.auto_cashout` (JSON number, finite, `>= 0`); only key `auto_cashout` under `data`; configuration uses **`internal/worker/scripts/setting-autocashout.js`** via `go:embed`; evaluate in Spribe game frame (**scores-aligned probes**, `aviator-next` over `aviaport`, MutationObserver + `EvalAwaitPromise`); registry `entry=ready` **only after** successful auto-cashout; budgets **60s** entry + **90s** autocashout poll (stand-in SLO ≤120s combined); scores observer (023) installs **after** `ready` with throttled `Refresh` — see plan **Post-implementation design (2026-12-03)**
+- [x] T001 Review `specs/024-cashout-for-aviator/contracts/session-file.md`, `specs/024-cashout-for-aviator/contracts/aviator-autocashout.md`, `specs/024-cashout-for-aviator/research.md`, and `specs/024-cashout-for-aviator/plan.md`: `onewin` sessions **require** `data.auto_cashout` (JSON number, finite, `>= 0`); only key `auto_cashout` under `data`; configuration uses **`internal/worker/scripts/setting-autocashout.js`** via `go:embed`; evaluate in **aviator-next** game frame (**scores-aligned probes**, regex host + stand-in `frame=1`/`frame=live`, MutationObserver + `EvalAwaitPromise`); registry `entry=ready` **only after** successful auto-cashout; budgets **60s** entry + **90s** autocashout poll (stand-in SLO ≤120s combined); scores observer (023) installs **after** `ready` with throttled `Refresh` — see plan **Post-implementation design (2026-12-03)**
 
 ---
 
@@ -187,6 +187,7 @@ go test ./tests/integration/ -run TestOnewinAviatorConfirmation -v
 ## Phase 7: Shared Spribe probe
 
 - [x] T024 Move frame-tree listing, target sort, preferred-frame pick, target-URL match, and isolated-world evaluate from `internal/worker/autocashout.go` into `internal/worker/spribe_probe.go`. `SetAutoCashout` calls `listPageFrames`, `sortTargetsByAviatorPriority`, `pickPreferredGameFrame`, `matchTargetForFrameURL`, and `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). Scores (023 T029) uses the same list/sort/evaluate helpers. Operator cashout behavior unchanged (`contracts/aviator-autocashout.md`, plan § `SetAutoCashout`).
+- [x] T025 Align specs with **aviator-next-only** CDP targeting (regex host, `pickFirstAviatorNextCDPTarget`); see 023 **T030**, [contracts/aviator-autocashout.md](./contracts/aviator-autocashout.md), [plan.md](./plan.md).
 - US1: **5** tasks (T009–T012 + foundational overlap T004–T007)
 - US2: **4** tasks (T013–T016)
 - US3: **3** tasks (T017–T019)

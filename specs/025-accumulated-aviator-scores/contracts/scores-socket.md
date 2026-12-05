@@ -21,7 +21,7 @@ Wire format unchanged:
 ## Worker rules (additions)
 
 - Build `scores` from in-memory **session log** (see [aviator-scores-session.md](./aviator-scores-session.md)), not from a single DOM read alone.
-- `RequestSnapshot` / `Refresh` still runs before respond; `Refresh` picks one candidate strip (continuity with `lastVisible`) then merges once; marshal returns session after merge.
+- `RequestSnapshot` / `Refresh` still runs before respond. `Refresh` reads the aviator-next game document (same contexts as auto-cashout), picks the strip that adds pills over the previous one, merges once, then marshal returns the session.
 - On worker start, session log is empty until merges occur after Aviator ready.
 
 ## Client rules

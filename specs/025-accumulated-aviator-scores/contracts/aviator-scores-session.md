@@ -18,31 +18,39 @@ All paths that produce an ordered visible strip `V` MUST call the same merge (`m
 1. `Runtime.bindingCalled` → parsed `scores` field from snapshot JSON (visible strip at publish time).
 2. `readScoresJS` / `Refresh` → JSON array from DOM.
 
-`Refresh` MAY probe multiple CDP targets and frames. It MUST merge **at most one** chosen visible strip per call, selected by continuity with `P` (see **Refresh** below). Observer and `Refresh` both call the same merge function.
+`Refresh` reads the game document the same way auto-cashout does, then merges **at most one** chosen visible strip per call (see **Refresh** below). Observer and `Refresh` both call the same merge function.
 
 ## Merge (normative)
 
-Given previous visible strip `P` and new visible strip `V` (DOM order). `P` is empty on the first snapshot after Aviator ready.
+Given previous visible strip `P` and new visible strip `V` (DOM order). `P` is empty on the first snapshot after Aviator ready. Session log is `A`.
 
-- If `len(V)==0`, do not clear the session.
+- If `len(V)==0`, do not clear `A`.
 - If `V` equals `P`, do not append.
-- If `P` still occurs in order inside `V` (stable prefix and suffix, new pills inserted before the tail — live Aviator), append **only** the inserted pills. Pills inserted ahead of surviving older pills are appended oldest → newest.
-- Otherwise if a long suffix of `P` equals a prefix of `V` (rolling strip), append the unseen tail. A one-pill overlap against a long window is not a roll and MUST NOT append the rest of `V`.
-- MUST NOT append `V` itself when alignment fails.
-- If no alignment matches and the newest pill changed, append that one pill only when `V` is not already a contiguous slice of the session.
-- If `len(V)` is large and the candidate append is already a contiguous subsequence at the end of `A`, append nothing (full-window replay guard).
+- Otherwise find the longest core: a contiguous slice of `P` with some head and/or tail removed, that still occurs **in order** inside `V`. Pills in `V` that are not part of that match are the delta.
+- Append only that delta. Pills inserted ahead of surviving older pills are appended oldest → newest.
+- When `len(P) > 8`, a core shorter than one third of `P` with more than two extra pills is not a window slide. Do not use it.
+- MUST NOT append `V` itself when no core matches.
+- If no core matches and `V` is a single pill different from the session tail, append that pill only when `V` is not already a contiguous slice of `A`.
+- Do not append a delta that is already the end of `A`.
+- A shorter `V` that is already a contiguous sub-window of `P` MUST NOT update `P` or grow `A`.
+- A full window that is already a contiguous slice of `A`, and that does not overlap `P`, MUST NOT be appended again.
+- Update `P` to `V` only when a core matched (including an empty delta) or this was the first snapshot. A failed alignment MUST leave `P` unchanged.
 
 Normalize multiplier strings with `strings.TrimSpace`; skip empty pill texts before merge.
 
 ## Refresh (normative)
 
-Given candidate strips `C₁…Cₙ` from prioritized `aviatorTargetURL` targets, frame-tree evaluates, and root `readScoresJS`:
+Candidates, in this order, using a **fresh** `WithTargetID` session (detach on cancel). Do not read through the observer’s long-lived target session.
+
+1. The one CDP page target from `pickFirstAviatorNextCDPTarget` (`^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`), plus targets noted for that same URL.
+2. One frame from the root `Page.getFrameTree` via `pickPreferredGameFrame` with the auto-cashout game-frame predicate (that aviator-next host, or stand-in `frame=live` / `frame=1`). If that frame URL matches a CDP target, evaluate there; also evaluate in isolated world `supervisorScores`.
+3. Root document `readScoresJS` last (stand-in / same-process page).
+
+Aviaport, the 1win play tab, and other Spribe hosts are not candidates.
 
 1. Let `P` = `lastVisible` at refresh start.
-2. Choose `V` = `pickScoreWindow(P, {Cᵢ})`: highest score for prefix overlap with `P`; prefer candidates where `visibleDelta(P, V)` is non-empty and prefix overlap is substantial; tie-break toward longer `V` among equals; if `P` is empty, longest non-empty candidate.
+2. Choose `V` = `pickScoreWindow(P, candidates)`: a candidate whose delta against `P` is non-empty beats an exact copy of `P`. If `P` is empty, use the longest non-empty candidate.
 3. Call merge once with `V`. Do not merge every candidate.
-
-Shorter `V` that is already a contiguous sub-window of `P` MUST NOT update `P` or grow `A` (partial/stale read).
 
 ## Binding payload (page → worker)
 
@@ -60,4 +68,4 @@ The `scores` array in the payload is still the **visible** strip at publish time
 
 ## Dedup
 
-Repeated identical visible snapshots must not grow session length. Insertion alignment and rolling-tail alignment satisfy **FR-006**. A full-window re-read MUST NOT be appended again.
+Repeated identical visible snapshots must not grow session length. Core alignment satisfies **FR-006**. A full-window re-read MUST NOT be appended again.
