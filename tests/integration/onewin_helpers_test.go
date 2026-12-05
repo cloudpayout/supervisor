@@ -42,6 +42,7 @@ type standIn struct {
 	history           []string
 	breakPane         bool
 	noBet             bool
+	visibleCap        int
 	mu                sync.Mutex
 	hits              []standInHit
 	paths             []string
@@ -79,6 +80,9 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/supervisor-history" {
 		s.mu.Lock()
 		scores := append([]string(nil), s.history...)
+		if s.visibleCap > 0 && len(scores) > s.visibleCap {
+			scores = scores[len(scores)-s.visibleCap:]
+		}
 		s.mu.Unlock()
 		if scores == nil {
 			scores = []string{}
@@ -117,6 +121,9 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	history := append([]string(nil), s.history...)
 	noBet := s.noBet
 	breakPane := s.breakPane
+	if s.visibleCap > 0 && len(history) > s.visibleCap {
+		history = history[len(history)-s.visibleCap:]
+	}
 	delayMS := int(s.delayHistory / time.Millisecond)
 	pillMS := int(s.delayPills / time.Millisecond)
 	s.mu.Unlock()
@@ -509,6 +516,12 @@ func historyJSON(scores []string) string {
 func (s *standIn) setHistory(scores []string) {
 	s.mu.Lock()
 	s.history = append([]string(nil), scores...)
+	s.mu.Unlock()
+}
+
+func (s *standIn) setVisibleCap(n int) {
+	s.mu.Lock()
+	s.visibleCap = n
 	s.mu.Unlock()
 }
 

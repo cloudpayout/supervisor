@@ -10,11 +10,25 @@ On each supervised browser instance, the worker MUST, **before** the first `Navi
 2. Call `Runtime.addBinding` with name **`supervisorAviatorScores`** (exposed to page as a callable binding).
 3. Subscribe to `Runtime.bindingCalled` on **that same execution context**.
 
-Root-tab registration alone is not enough for live Aviator. The Spribe game document is a **separate CDP target** (cross-origin iframe). `bindingCalled` for `supervisorAviatorScores` is delivered on **that target’s session**. The worker MUST `Listen` on a long-lived context created with `WithTargetID` for each Aviator game target (detach on cancel; do not `CloseTarget`), and MUST `Runtime.enable` + `addBinding` there for the life of the instance. A short-lived context that is cancelled after each poll detaches the session and drops events.
+Root-tab registration alone is not enough for live Aviator. The Spribe game document is a **separate CDP target** (cross-origin iframe). `bindingCalled` for `supervisorAviatorScores` is delivered on **that target’s session**. The worker MUST `Listen` on a long-lived context created with `WithTargetID` for the **aviator-next** game page target (detach on cancel; do not `CloseTarget`), and MUST `Runtime.enable` + `addBinding` there for the life of the instance. A short-lived context that is cancelled after each poll detaches the session and drops events.
+
+**Aviator-next CDP target URL** (case-insensitive):
+
+```text
+^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)
+```
+
+Examples: `https://aviator-next.spribegaming.com/`, `https://aviator-next.spribegaming114.click/`. `ListenBrowser` and `pollKnownTargets` record only targets whose URLs match this pattern. Observer install uses `pickFirstAviatorNextCDPTarget` (at most one `type=page` target per attempt).
 
 No second binding name in v1.
 
-`entry=ready` follows Aviator entry (007). It does not wait for a binding snapshot. `game scores` reads `.payouts-block` with `Runtime.evaluate` at call time. Read order on each `SCORES` request: (1) ephemeral `WithTargetID` evaluate on each Aviator-matching CDP target (`chromedp.Targets` plus targets noted via `ListenBrowser`, ordered by `sortTargetsByAviatorPriority`); (2) `listPageFrames` (`Page.getFrameTree` on the root tab), then `evaluateInIsolatedWorld` (`Page.createIsolatedWorld` world `supervisorScores`, synchronous `Runtime.evaluate`) on every frame whose URL matches `aviatorTargetURL`, in tree order, until a strip is found; (3) root document last. Those CDP helpers live in `internal/worker/spribe_probe.go` and are shared with auto-cashout (024). Scores does not use `pickPreferredGameFrame` (that picker is the one-frame-per-poll path for 024). A failed `AddBinding` must not drop the target session. The binding and the in-page observer are optional cache updates, not the only read path.
+`entry=ready` follows Aviator entry (007). It does not wait for a binding snapshot. `game scores` reads `.payouts-block` with `Runtime.evaluate` at call time. On each `SCORES` request (`ScoresBinding.Refresh`) the worker collects non-empty reads and merges **one** strip — the one that adds pills over an unchanged copy of the previous strip. See [025 aviator-scores-session](../../025-accumulated-aviator-scores/contracts/aviator-scores-session.md). The reads are:
+
+1. Ephemeral `WithTargetID` evaluate on **one** CDP page target: `pickFirstAviatorNextCDPTarget` over `chromedp.Targets` merged with `ListenBrowser`-tracked targets (aviator-next URL regex above). Not the observer’s long-lived session.
+2. Root tab `listPageFrames` (`Page.getFrameTree`), then **one** frame via `pickPreferredGameFrame` with the auto-cashout game-frame predicate (aviator-next host, or stand-in `frame=live` / `frame=1`). Matching target evaluate, then `evaluateInIsolatedWorld` (world `supervisorScores`, synchronous `Runtime.evaluate`).
+3. Root document last.
+
+Helpers live in `internal/worker/spribe_probe.go` and are shared with auto-cashout (024). The 1win play tab, **aviaport** loader targets/frames, and other Spribe hosts outside the regex are not used on the CDP target pass. A failed `AddBinding` must not drop the target session. The binding and the in-page observer are optional cache updates, not the only read path. The first non-empty strip MUST NOT win when another candidate from this list contains new pills.
 
 ## Page DOM (live + stand-in)
 
@@ -33,7 +47,7 @@ Reference layout confirmed from operator saved Aviator shell HTML (2026-11-29).
 
 After Aviator ready (before registry `entry` = `ready`), install once per frame (idempotent):
 
-- Inject once into the **Spribe game CDP target** (same targeting as **007**), not the casino top document.
+- Inject once into the **aviator-next** Spribe game CDP target (regex above; same family as **007** supplemental probe and **024** auto-cashout), not the casino top document.
 - If `.payouts-block` is already present, arm immediately. Otherwise install an idempotent bootstrap `MutationObserver` on `documentElement` (`childList` + `subtree`) that arms when the block is inserted. Evaluate may return `pending` until that happens.
 - When the block is armed, publish a snapshot (including `[]` if there are no `.payout` children yet) and observe the block for added or changed `.payout` nodes (`childList`, `subtree`, `characterData`).
 - The worker waits for the first binding snapshot until the worker is cancelled or **60 seconds** elapse (`scoresObserverBudget`). A missing snapshot within that budget fails startup with `scores unavailable` (required before `entry=ready`). An empty strip is a successful snapshot.
@@ -53,14 +67,14 @@ Rules:
 | Step | Rule |
 |------|------|
 | Parse | `json.Unmarshal` payload; require `v==1`, `kind=="snapshot"`, `scores` array |
-| Store | Replace `latest` score list atomically |
+| Store | Merge visible `scores` into the session log (**025**); do not replace the session with the visible strip |
 | Log | Malformed payloads at debug/error; never write to operator stdout |
 
-Max payload **64 KiB** per event.
+**025**: `SCORES` / `game scores` return the session log. A **64 KiB** note on a single page event does **not** cap the session snapshot or socket response. See [025 scores-socket](../../025-accumulated-aviator-scores/contracts/scores-socket.md).
 
 ## Installation context
 
-- Script runs in the **Spribe game document** (innermost iframe: live host such as `aviator-next.spribegaming*.click`), using CDP targets that match `aviatorTargetURL` — not the outer 1win page. Aviaport (`aviaport.*`) is a wrapper; `.payouts-block` is on the game document inside it.
+- Script runs in the **Spribe game document** (`aviator-next.spribegaming.com` or `aviator-next.spribegamingNNN.click`), using the single aviator-next CDP target / frame from the read order above — not the outer 1win page or **aviaport** loader. `.payouts-block` lives on the aviator-next document.
 - The worker MAY also evaluate the same script in the current document for same-origin stand-in frames.
 - Stand-in `frame=live` HTML MUST include `.payouts-block` for tests; optional query seeds documented in quickstart.
 

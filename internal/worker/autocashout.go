@@ -182,14 +182,7 @@ func evalAutoCashout(ctx context.Context, expr string, logTargets bool) (ok bool
 				)
 			}
 		}
-		sortTargetsByAviatorPriority(infos)
-		for _, info := range infos {
-			if info == nil || info.Type != "page" || !autocashoutGameFrameURL(info.URL) {
-				continue
-			}
-			if strings.Contains(strings.ToLower(info.URL), "aviaport.") {
-				continue
-			}
+		if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
 			sawGame = true
 			if finished, success, failStep := evalAutoCashoutOnTarget(ctx, expr, info.TargetID, info.URL, consume); finished {
 				if success {
@@ -275,13 +268,13 @@ func parseAutoCashout(raw string) (autoCashoutResult, error) {
 	return out, err
 }
 
-// autocashoutGameFrameURL matches scores frame/target selection (Spribe hosts + stand-in).
+// autocashoutGameFrameURL matches the aviator-next CDP host or stand-in frame markers.
 func autocashoutGameFrameURL(raw string) bool {
 	u := strings.ToLower(strings.TrimSpace(raw))
 	if strings.Contains(u, "frame=live") || strings.Contains(u, "frame=1") {
 		return true
 	}
-	return aviatorTargetURL(raw)
+	return aviatorNextCDPTargetURL(raw)
 }
 
 // autocashoutCasinoPlayURL is only used in tests / debug labeling on 1win shells.
@@ -295,15 +288,7 @@ func autocashoutCasinoPlayURL(raw string) bool {
 
 // autocashoutExecURL is an alias for game frame URL (tests).
 func autocashoutExecURL(raw string) bool {
-	if aviatorTargetURL(raw) {
-		u := strings.ToLower(raw)
-		if strings.Contains(u, "1win.") {
-			return false
-		}
-		return true
-	}
-	u := strings.ToLower(strings.TrimSpace(raw))
-	return strings.Contains(u, "frame=live") || strings.Contains(u, "frame=1")
+	return autocashoutGameFrameURL(raw)
 }
 
 func autocashoutDebug(format string, args ...any) {
