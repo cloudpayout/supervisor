@@ -22,9 +22,10 @@ func TestFormatSessionInfoBlank(t *testing.T) {
 func TestFormatSessionInfoOnewin(t *testing.T) {
 	got := cli.FormatSessionInfo(registry.Instance{
 		Casino:    "onewin",
+		Strategy:  "threelow",
 		CreatedAt: time.Date(2026, 11, 26, 16, 5, 59, 0, time.FixedZone("X", -7*3600)),
 	})
-	if !strings.Contains(got, "casino: onewin\n") || !strings.Contains(got, "game: aviator\n") || !strings.Contains(got, "strategy: null\n") {
+	if !strings.Contains(got, "casino: onewin\n") || !strings.Contains(got, "game: aviator\n") || !strings.Contains(got, "strategy: threelow\n") {
 		t.Fatalf("fields: %q", got)
 	}
 	// 16:05 UTC-7 is 23:05 UTC.

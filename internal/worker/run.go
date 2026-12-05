@@ -22,6 +22,7 @@ import (
 	"github.com/cloudpayout/supervisor/internal/proc"
 	"github.com/cloudpayout/supervisor/internal/registry"
 	"github.com/cloudpayout/supervisor/internal/session"
+	"github.com/cloudpayout/supervisor/internal/strategy"
 )
 
 // Run owns one chromedp session until the browser exits or SIGTERM arrives.
@@ -204,6 +205,12 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
 		}
+		prog, err := strategy.Load(prefs.Strategy)
+		if err != nil {
+			sink.Error(err.Error())
+			stopCapture(listenCancel, captureDone, socketPath)
+			return err
+		}
 		scores.BeginSessionRecording()
 		if err := reg.Update(func(doc *registry.Document) error {
 			i := doc.Find(id)
@@ -211,6 +218,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				return fmt.Errorf("instance %s disappeared", id)
 			}
 			doc.Instances[i].Entry = "ready"
+			doc.Instances[i].Strategy = prog.Name
 			return nil
 		}); err != nil {
 			sink.Error(err.Error())
@@ -224,6 +232,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			}
 		}()
 		go scores.pollKnownTargets(taskCtx)
+		go RunStrategy(taskCtx, prog, prefs.AutoCashout, scores, taskCancel, sink.Notice)
 	}
 
 	<-taskCtx.Done()

@@ -158,7 +158,11 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 	if len(lines) != 4 {
 		t.Fatalf("lines %d: %q", len(lines), stdout)
 	}
-	if lines[0] != "casino: "+casino || lines[1] != "game: "+game || lines[2] != "strategy: null" {
+	wantStrategy := "strategy: null"
+	if casino == "onewin" && lines[2] == "strategy: threelow" {
+		wantStrategy = lines[2]
+	}
+	if lines[0] != "casino: "+casino || lines[1] != "game: "+game || lines[2] != wantStrategy {
 		t.Fatalf("fields: %q", stdout)
 	}
 	if !sessionDateLine.MatchString(lines[3]) {

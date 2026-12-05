@@ -10,7 +10,7 @@ import (
 func TestStartHelp(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b"}]}`)
+	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},"cookies":[{"name":"a","value":"b"}]}`)
 
 	for _, args := range [][]string{
 		{"start", "--help"},

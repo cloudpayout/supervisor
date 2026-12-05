@@ -1,0 +1,3 @@
+# Wait until the last three completed rounds crashed below 2.00x, then bet once.
+when last 3 below 2.00
+bet
