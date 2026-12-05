@@ -35,7 +35,7 @@ JSON object (v1):
 
 - `scores` is an array of strings in DOM order (oldest→newest).
 - Empty history: `{"scores":[]}` with `nbytes` > 0.
-- Max JSON size **64 KiB**; worker refuses larger with `ERR payload too large`.
+- **025** amends this contract: `scores` is the session log (not the visible strip only) and there is no maximum JSON size. See [025 scores-socket](../../025-accumulated-aviator-scores/contracts/scores-socket.md).
 
 Failure:
 
