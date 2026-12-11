@@ -32,12 +32,40 @@ func TestScoresBindingApply(t *testing.T) {
 	if _, err := b.SnapshotJSON(); err != nil {
 		t.Fatal(err)
 	}
-	before := string(body)
-	b.Apply(`{"v":1,"kind":"snapshot","scores":["` + strings.Repeat("1", 70<<10) + `"]}`)
+	huge := strings.Repeat("1", 70<<10)
+	b.Apply(`{"v":1,"kind":"snapshot","scores":["` + huge + `"]}`)
 	after, err := b.SnapshotJSON()
-	if err != nil || string(after) != before {
-		t.Fatalf("oversize changed cache")
+	if err != nil || !strings.Contains(string(after), huge) {
+		t.Fatalf("large visible score not merged: err %v len %d", err, len(after))
 	}
+	if !strings.Contains(string(after), "1.63x") {
+		t.Fatalf("prior session dropped: %d bytes", len(after))
+	}
+}
+
+func TestSnapshotJSONNoByteCap(t *testing.T) {
+	b := &worker.ScoresBinding{}
+	scores := make([]string, 12000)
+	for i := range scores {
+		scores[i] = "1.23x"
+	}
+	b.Apply(`{"v":1,"kind":"snapshot","scores":` + mustScores(t, scores) + `}`)
+	body, err := b.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) <= 64<<10 {
+		t.Fatalf("expected body over 64 KiB, got %d", len(body))
+	}
+}
+
+func mustScores(t *testing.T, scores []string) string {
+	t.Helper()
+	raw, err := json.Marshal(scores)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
 func TestReadScoresResponse(t *testing.T) {
@@ -52,6 +80,12 @@ func TestReadScoresResponse(t *testing.T) {
 	}
 	if _, err := worker.ReadScoresResponse(bytes.NewBufferString("OK 4\nnope")); err == nil {
 		t.Fatal("expected bad json")
+	}
+	large := `{"scores":["` + strings.Repeat("9", 70<<10) + `"]}`
+	raw = fmt.Sprintf("OK %d\n%s", len(large), large)
+	got, err := worker.ReadScoresResponse(bytes.NewBufferString(raw))
+	if err != nil || len(got) != 1 || len(got[0]) != 70<<10 {
+		t.Fatalf("large read len %d err %v", len(got), err)
 	}
 }
 

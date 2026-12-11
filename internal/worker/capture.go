@@ -142,8 +142,8 @@ func serveScoresConn(conn net.Conn, scores func() ([]byte, error)) {
 		fmt.Fprintf(conn, "ERR %s\n", oneLine(err.Error()))
 		return
 	}
-	if len(body) == 0 || len(body) > maxScoresJSON {
-		fmt.Fprintf(conn, "ERR payload too large\n")
+	if len(body) == 0 {
+		fmt.Fprintf(conn, "ERR scores unavailable\n")
 		return
 	}
 	if _, err := fmt.Fprintf(conn, "OK %d\n", len(body)); err != nil {

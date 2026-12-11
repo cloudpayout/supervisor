@@ -41,7 +41,7 @@ Worker rejects malformed JSON, wrong `v`, or non-array `scores` (log only; do no
 **Decision**:
 
 1. **Binding registration** (browser-wide): first chromedp setup for the instance, **before** `Navigate` to play URL — `Runtime.enable`, `Runtime.addBinding("supervisorAviatorScores")`, listener for `bindingCalled`.
-2. **Observer installation** (game frame): once entry sets registry `entry` to `ready`, run iframe-aware install (same frame-discovery approach as **007** ready probe). Re-install is idempotent (`window.__supervisorScoresObs`).
+2. **Observer installation** (game frame): once entry sets registry `entry` to `ready`, attach to the **aviator-next** CDP page target (`^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)` via `pickFirstAviatorNextCDPTarget`) and/or frame-tree fallback per [contracts/aviator-scores-binding.md](./contracts/aviator-scores-binding.md). Re-install is idempotent (`window.__supervisorScoresObs`).
 3. **Stand-in**: extend loopback `frame=live` (and minimal `frame=1` if needed) HTML to include `.payouts-block` / `.payout` seeds for CI.
 
 **Rationale**: User: binding “defined before starting the instance.” Observer needs `.payouts-block` in DOM → after ready / frame loaded.

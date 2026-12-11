@@ -204,6 +204,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
 		}
+		scores.BeginSessionRecording()
 		if err := reg.Update(func(doc *registry.Document) error {
 			i := doc.Find(id)
 			if i < 0 {

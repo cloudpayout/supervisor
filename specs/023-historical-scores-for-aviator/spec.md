@@ -133,7 +133,7 @@ An operator learns the new surface from help. Only Aviator historical scores are
 - Loopback stand-in and live casino are both in scope for operator use when **Aviator ready**; CI and default tests use the stand-in only, consistent with **007** confirmation boundaries.
 - Between `start` exit and `entry` `ready`, operators may see `running` with `entering`; `game scores` stays disabled until `entry` is `ready`.
 - “Scores” means crash-game round multipliers from Aviator’s on-screen history strip, not bet amounts, balances, or operator-stored aggregates.
-- Only values currently visible in the UI history are in scope; recovering rounds no longer shown is out of scope for v1.
+- **Amendment (025)**: `game scores` output is the session log since Aviator ready, including multipliers no longer shown in the history strip. The 64 KiB JSON ceiling from the original 023 plan does not apply to session responses. See [025](../025-accumulated-aviator-scores/spec.md).
 - **Aviator ready** semantics and stand-in behavior remain authoritative from **007**; this feature reads history after that milestone.
 - Linux and WSL2 remain the supported operator environments.
 - Ordering oldest-to-newest matches left-to-right order in the typical Aviator history strip; if the stand-in uses a different visual order, tests document the stand-in’s canonical order.

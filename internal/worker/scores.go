@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,20 +19,23 @@ import (
 
 const (
 	scoresBindingName        = "supervisorAviatorScores"
-	maxScoresJSON            = 64 << 10
 	scoresObserverBudget     = 60 * time.Second
 	scoresReadProbe          = 800 * time.Millisecond
 	scoresRefreshHandler     = 10 * time.Second
 	scoresTargetsProbe       = 3 * time.Second
-	scoresMaxTargetReads     = 12
 	scoresObserverPullPeriod = 2 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
 	ScoresSocketBudget = 15 * time.Second
 )
 
-// ScoresBinding holds the latest Aviator history snapshot from the page binding.
+// ScoresBinding holds the Aviator session score log for one worker run.
+// session is every multiplier recorded since Aviator ready. lastVisible is the
+// latest on-screen strip used as merge input. A new ScoresBinding starts empty
+// (no carry-over across instance runs).
 type ScoresBinding struct {
 	mu           sync.Mutex
+	session      []string
+	lastVisible  []string
 	latest       []string
 	hasSnapshot  bool
 	installed    bool
@@ -39,10 +43,10 @@ type ScoresBinding struct {
 	knownTargets map[target.ID]string
 }
 
-// Apply stores a valid v1 snapshot payload. Malformed JSON, wrong version, or
-// payloads over 64 KiB are ignored.
+// Apply stores a valid v1 visible-strip snapshot by merging it into the session log.
+// Malformed JSON or the wrong version is ignored.
 func (b *ScoresBinding) Apply(payload string) {
-	if b == nil || len(payload) > maxScoresJSON {
+	if b == nil || payload == "" {
 		return
 	}
 	if b.storeSnapshot(payload) {
@@ -55,7 +59,7 @@ func (b *ScoresBinding) Apply(payload string) {
 		return
 	}
 	var inner string
-	if err := json.Unmarshal(args[0], &inner); err != nil || len(inner) > maxScoresJSON {
+	if err := json.Unmarshal(args[0], &inner); err != nil {
 		return
 	}
 	b.storeSnapshot(inner)
@@ -73,23 +77,335 @@ func (b *ScoresBinding) storeSnapshot(payload string) bool {
 	if msg.V != 1 || msg.Kind != "snapshot" || msg.Scores == nil {
 		return false
 	}
-	cp := append([]string(nil), msg.Scores...)
-	b.mu.Lock()
-	b.latest = cp
-	b.hasSnapshot = true
-	b.mu.Unlock()
+	b.mergeVisibleIntoSession(msg.Scores)
 	return true
 }
 
-// SnapshotJSON returns the latest scores as {"scores":[...]} or an error when
-// no snapshot has arrived.
+// BeginSessionRecording drops multipliers observed before Aviator ready.
+// Call it immediately before registry entry becomes ready.
+func (b *ScoresBinding) BeginSessionRecording() {
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	b.session = nil
+	b.lastVisible = nil
+	b.latest = nil
+	b.hasSnapshot = false
+	b.mu.Unlock()
+}
+
+// mergeVisibleIntoSession appends new multipliers seen since the last visible strip.
+// An empty visible strip does not clear the session.
+func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
+	if b == nil {
+		return
+	}
+	cp := compactScores(visible)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(cp) == 0 {
+		b.latest = append([]string(nil), b.session...)
+		b.hasSnapshot = true
+		return
+	}
+
+	if slices.Equal(b.lastVisible, cp) {
+		b.latest = append([]string(nil), b.session...)
+		b.hasSnapshot = true
+		return
+	}
+	// A shorter read that is already inside the last strip is a partial DOM sample.
+	if len(b.lastVisible) > len(cp) && contiguousIn(b.lastVisible, cp) {
+		b.latest = append([]string(nil), b.session...)
+		b.hasSnapshot = true
+		return
+	}
+	// Full visible window already recorded but lastVisible diverged (stale CDP read).
+	if len(b.session) > 0 && sessionOverlap(b.lastVisible, cp) == 0 && contiguousIn(b.session, cp) {
+		b.latest = append([]string(nil), b.session...)
+		b.hasSnapshot = true
+		return
+	}
+
+	var toAppend []string
+	tracked := false
+	if len(b.session) == 0 {
+		toAppend = cp
+		tracked = true
+	} else if delta, ok := visibleDelta(b.lastVisible, cp); ok {
+		toAppend = delta
+		tracked = true
+	} else if len(cp) == 1 && cp[0] != b.session[len(b.session)-1] {
+		toAppend = cp
+		tracked = true
+	}
+	toAppend = trimAlreadyRecorded(b.session, toAppend)
+	if len(toAppend) > 0 {
+		b.session = append(b.session, toAppend...)
+	}
+	if tracked {
+		b.lastVisible = cp
+	}
+	b.latest = append([]string(nil), b.session...)
+	b.hasSnapshot = true
+}
+
+func sessionOverlap(session, visible []string) int {
+	max := len(session)
+	if len(visible) < max {
+		max = len(visible)
+	}
+	for k := max; k > 0; k-- {
+		if slices.Equal(session[len(session)-k:], visible[:k]) {
+			return k
+		}
+	}
+	return 0
+}
+
+// visibleDelta is the chronological pills in next that were not in prev.
+// The on-screen window may insert, drop the head or tail, or slide by many
+// pills between reads. Keep the longest remaining in-order core.
+func visibleDelta(prev, next []string) ([]string, bool) {
+	if len(prev) == 0 {
+		return copyScores(next), true
+	}
+	if slices.Equal(prev, next) {
+		return nil, true
+	}
+	bestKeep := -1
+	var best []string
+	// The on-screen window can slide by many pills between reads. Keep the
+	// longest remaining core and append only the pills that were not in it.
+	for dropHead := 0; dropHead < len(prev); dropHead++ {
+		for dropTail := 0; dropHead+dropTail < len(prev); dropTail++ {
+			core := prev[dropHead : len(prev)-dropTail]
+			added, ok := subsequenceInsertAlign(core, next)
+			if !ok {
+				continue
+			}
+			// A short accidental core inside a long strip is not a window slide.
+			if len(prev) > 8 && len(core)*3 < len(prev) && len(added) > 2 {
+				continue
+			}
+			if len(core) > bestKeep || (len(core) == bestKeep && len(added) < len(best)) {
+				bestKeep = len(core)
+				best = added
+			}
+		}
+	}
+	if bestKeep < 0 {
+		return nil, false
+	}
+	return best, true
+}
+
+// subsequenceInsert reports pills present in next but not in prev when prev
+// still occurs in order inside next. Inserts ahead of surviving older pills are
+// returned oldest→newest.
+func subsequenceInsert(prev, next []string) ([]string, bool) {
+	if len(prev) == 0 {
+		return copyScores(next), true
+	}
+	var best []string
+	for drop := 0; drop < len(prev); drop++ {
+		added, ok := subsequenceInsertAlign(prev[drop:], next)
+		if !ok || len(added) == 0 {
+			continue
+		}
+		if len(best) == 0 || len(added) < len(best) {
+			best = added
+		}
+	}
+	if len(best) == 0 {
+		return nil, false
+	}
+	return best, true
+}
+
+func subsequenceInsertAlign(prev, next []string) ([]string, bool) {
+	if len(prev) == 0 {
+		return copyScores(next), true
+	}
+	i := 0
+	atEnd := true
+	var added []string
+	for _, v := range next {
+		if i < len(prev) && prev[i] == v {
+			if len(added) > 0 {
+				atEnd = false
+			}
+			i++
+			continue
+		}
+		added = append(added, v)
+	}
+	if i != len(prev) {
+		return nil, false
+	}
+	added = copyScores(added)
+	if !atEnd {
+		slices.Reverse(added)
+	}
+	return added, true
+}
+
+// rollingTail appends the unseen tail when a long suffix of prev is a prefix of next.
+// A one-pill accidental match against a long window is not a roll.
+func rollingTail(prev, next []string) ([]string, bool) {
+	k := sessionOverlap(prev, next)
+	if k == 0 {
+		return nil, false
+	}
+	if k == len(next) {
+		return nil, true
+	}
+	if len(prev) > 0 && k*2 < len(prev) && len(next)-k > 2 {
+		return nil, false
+	}
+	return copyScores(next[k:]), true
+}
+
+func commonPrefixLen(a, b []string) int {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	i := 0
+	for i < n && a[i] == b[i] {
+		i++
+	}
+	return i
+}
+
+func commonSuffixLen(a, b []string) int {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	i := 0
+	for i < n && a[len(a)-1-i] == b[len(b)-1-i] {
+		i++
+	}
+	return i
+}
+
+func contiguousIn(haystack, window []string) bool {
+	if len(window) == 0 || len(window) > len(haystack) {
+		return false
+	}
+	for i := 0; i+len(window) <= len(haystack); i++ {
+		if slices.Equal(haystack[i:i+len(window)], window) {
+			return true
+		}
+	}
+	return false
+}
+
+func compactScores(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func copyScores(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	return append([]string(nil), in...)
+}
+
+func longestScores(cands [][]string) []string {
+	var best []string
+	for _, c := range cands {
+		if len(c) > len(best) {
+			best = c
+		}
+	}
+	return best
+}
+
+// pickScoreWindow chooses the strip that continues lastVisible.
+// Any candidate that adds new pills beats an exact duplicate of prev (stale CDP read).
+func pickScoreWindow(prev []string, cands [][]string) []string {
+	if len(cands) == 0 {
+		return nil
+	}
+	if len(prev) == 0 {
+		return longestScores(cands)
+	}
+	var best []string
+	bestRank := -1
+	for _, c := range cands {
+		if len(c) == 0 {
+			continue
+		}
+		if slices.Equal(prev, c) {
+			continue
+		}
+		delta, ok := visibleDelta(prev, c)
+		if !ok || len(delta) == 0 {
+			continue
+		}
+		rank := len(delta)*1000 + len(c)
+		if rank > bestRank {
+			bestRank = rank
+			best = c
+		}
+	}
+	if best != nil {
+		return best
+	}
+	for _, c := range cands {
+		if slices.Equal(prev, c) {
+			return c
+		}
+	}
+	return longestScores(cands)
+}
+
+func sessionEndsWith(session, seq []string) bool {
+	if len(seq) == 0 || len(session) < len(seq) {
+		return false
+	}
+	return slices.Equal(session[len(session)-len(seq):], seq)
+}
+
+// trimAlreadyRecorded drops a prefix of seq already present at the end of session.
+func trimAlreadyRecorded(session, seq []string) []string {
+	if len(seq) == 0 {
+		return nil
+	}
+	max := len(seq)
+	if len(session) < max {
+		max = len(session)
+	}
+	for k := max; k > 0; k-- {
+		if sessionEndsWith(session, seq[:k]) {
+			return append([]string(nil), seq[k:]...)
+		}
+	}
+	return append([]string(nil), seq...)
+}
+
+// SnapshotJSON returns the session log as {"scores":[...]} or an error when
+// no snapshot has arrived. There is no maximum JSON size.
 func (b *ScoresBinding) SnapshotJSON() ([]byte, error) {
 	if b == nil {
 		return nil, fmt.Errorf("scores unavailable")
 	}
 	b.mu.Lock()
 	has := b.hasSnapshot
-	scores := b.latest
+	scores := b.session
 	b.mu.Unlock()
 	if !has {
 		return nil, fmt.Errorf("aviator not ready")
@@ -102,9 +418,6 @@ func (b *ScoresBinding) SnapshotJSON() ([]byte, error) {
 	}{Scores: scores})
 	if err != nil {
 		return nil, fmt.Errorf("scores unavailable")
-	}
-	if len(body) > maxScoresJSON {
-		return nil, fmt.Errorf("payload too large")
 	}
 	return body, nil
 }
@@ -182,7 +495,7 @@ func (b *ScoresBinding) pollKnownTargets(ctx context.Context) {
 }
 
 func (b *ScoresBinding) noteTarget(id target.ID, url string) {
-	if b == nil || id == "" || !aviatorTargetURL(url) {
+	if b == nil || id == "" || !aviatorNextCDPTargetURL(url) {
 		return
 	}
 	b.mu.Lock()
@@ -345,93 +658,95 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 	if b == nil || ctx.Err() != nil {
 		return false
 	}
-	listCtx, listCancel := context.WithTimeout(ctx, scoresTargetsProbe)
-	infos, err := chromedp.Targets(listCtx)
-	listCancel()
-	if err != nil {
-		return false
-	}
-	infos = b.mergeScoreTargets(infos)
-	sortTargetsByAviatorPriority(infos)
-	var reads int
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		if reads >= scoresMaxTargetReads {
-			break
-		}
-		reads++
-		frameCtx, cancel := b.targetEvalContext(ctx, info.TargetID)
-		ok, _ := b.readScores(frameCtx)
-		cancel()
-		if ok {
-			return true
-		}
-	}
-	if ok, _ := b.readScoresFrameTree(ctx); ok {
+	if visible, ok := b.pullPreferredVisible(ctx); ok && len(visible) > 0 {
+		b.mergeVisibleIntoSession(visible)
 		return true
 	}
-	rootOK, _ := b.readScores(ctx)
-	return rootOK
+	return false
 }
 
-// readScoresFrameTree evaluates readScoresJS in frames whose URL matches Aviator hosts.
-// Tree order is preserved (every matching frame until a strip is found). Frame
-// listing and isolated-world evaluate come from spribe_probe.go.
-func (b *ScoresBinding) readScoresFrameTree(ctx context.Context) (bool, string) {
+// pullPreferredVisible reads .payouts-block the same way autocashout finds the game:
+// one aviator-next CDP target, then one preferred frame. A target whose strip has
+// not changed loses to a frame read that contains new pills.
+func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, bool) {
+	var cands [][]string
+	tctx, tcancel := context.WithTimeout(ctx, scoresTargetsProbe)
+	infos, err := chromedp.Targets(tctx)
+	tcancel()
+	if err == nil {
+		infos = b.mergeScoreTargets(infos)
+		if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
+			if visible, ok := b.pullVisibleEphemeral(ctx, info.TargetID); ok && len(visible) > 0 {
+				cands = append(cands, visible)
+			}
+		}
+	}
 	listCtx, listCancel := context.WithTimeout(ctx, scoresTargetsProbe)
-	frames, err := listPageFrames(listCtx)
+	frames, ferr := listPageFrames(listCtx)
 	listCancel()
-	if err != nil {
-		return false, "eval_err"
+	if ferr == nil {
+		if fr := pickPreferredGameFrame(frames, autocashoutGameFrameURL); fr != nil {
+			if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
+				if visible, ok := b.pullVisibleEphemeral(ctx, id); ok && len(visible) > 0 {
+					cands = append(cands, visible)
+				}
+			}
+			probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
+			raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
+				WorldName: "supervisorScores",
+			})
+			cancel()
+			if evalErr == nil {
+				if visible, ok := parseVisibleJSON(raw); ok && len(visible) > 0 {
+					cands = append(cands, visible)
+				}
+			}
+		}
 	}
-	for _, fr := range frames {
-		if fr == nil || !aviatorTargetURL(fr.URL) {
-			continue
-		}
-		probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
-		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
-			WorldName: "supervisorScores",
-		})
-		cancel()
-		if evalErr != nil || raw == "" {
-			continue
-		}
-		var scores []string
-		if err := json.Unmarshal([]byte(raw), &scores); err != nil || scores == nil {
-			continue
-		}
-		cp := append([]string(nil), scores...)
-		b.mu.Lock()
-		b.latest = cp
-		b.hasSnapshot = true
-		b.mu.Unlock()
-		return true, ""
+	if v, ok := b.pullVisible(ctx); ok && len(v) > 0 {
+		cands = append(cands, v)
 	}
-	return false, "empty"
+	chosen := pickScoreWindow(b.lastVisibleSnapshot(), cands)
+	return chosen, len(chosen) > 0
 }
 
-func (b *ScoresBinding) readScores(ctx context.Context) (bool, string) {
+// pullVisibleEphemeral evaluates on a fresh target session. The observer's
+// long-lived gameContext is not reused for reads; a detached session kept
+// returning the first strip.
+func (b *ScoresBinding) pullVisibleEphemeral(parent context.Context, id target.ID) ([]string, bool) {
+	frameCtx, cancel := chromedp.NewContext(parent, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel())
+	defer cancel()
+	return b.pullVisible(frameCtx)
+}
+
+func (b *ScoresBinding) lastVisibleSnapshot() []string {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return copyScores(b.lastVisible)
+}
+
+func parseVisibleJSON(raw string) ([]string, bool) {
+	if raw == "" {
+		return nil, false
+	}
+	var scores []string
+	if err := json.Unmarshal([]byte(raw), &scores); err != nil || scores == nil {
+		return nil, false
+	}
+	return scores, true
+}
+
+func (b *ScoresBinding) pullVisible(ctx context.Context) ([]string, bool) {
 	probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
 	defer cancel()
 	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](readScoresJS))
 	if err != nil {
-		return false, "eval_err"
+		return nil, false
 	}
-	if raw == "" {
-		return false, "empty"
-	}
-	var scores []string
-	if err := json.Unmarshal([]byte(raw), &scores); err != nil || scores == nil {
-		return false, "json"
-	}
-	cp := append([]string(nil), scores...)
-	b.mu.Lock()
-	b.latest = cp
-	b.hasSnapshot = true
-	b.mu.Unlock()
-	return true, ""
+	return parseVisibleJSON(raw)
 }
 
 // InstallAviatorScoresObserver injects a bootstrap MutationObserver in the Spribe
@@ -499,29 +814,21 @@ func installScoresInTargets(ctx context.Context, b *ScoresBinding) (string, erro
 	if err != nil {
 		return "wait", fmt.Errorf("scores unavailable")
 	}
-	best := "wait"
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		frameCtx, err := b.gameContext(ctx, info.TargetID)
-		if err != nil {
-			continue
-		}
-		probe, probeCancel := context.WithTimeout(frameCtx, 2*time.Second)
-		result, err := chromedp.Run(probe, chromedp.Evaluate[string](installScoresObserverJS))
-		probeCancel()
-		if err != nil {
-			continue
-		}
-		if result == "ok" {
-			return "ok", nil
-		}
-		if result == "pending" {
-			best = "pending"
-		}
+	info := pickFirstAviatorNextCDPTarget(infos)
+	if info == nil {
+		return "wait", nil
 	}
-	return best, nil
+	frameCtx, err := b.gameContext(ctx, info.TargetID)
+	if err != nil {
+		return "wait", nil
+	}
+	probe, probeCancel := context.WithTimeout(frameCtx, 2*time.Second)
+	result, evalErr := chromedp.Run(probe, chromedp.Evaluate[string](installScoresObserverJS))
+	probeCancel()
+	if evalErr != nil {
+		return "wait", nil
+	}
+	return result, nil
 }
 
 // ReadScoresResponse reads an OK JSON body or an ERR line.
@@ -543,7 +850,7 @@ func ReadScoresResponse(r io.Reader) ([]string, error) {
 		return nil, fmt.Errorf("bad response")
 	}
 	var n int
-	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n < 2 || n > maxScoresJSON {
+	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n < 2 {
 		return nil, fmt.Errorf("bad response")
 	}
 	buf := make([]byte, n)

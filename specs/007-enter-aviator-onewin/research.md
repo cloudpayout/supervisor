@@ -30,11 +30,13 @@
 
 ## Decision: Aviator ready probe (chromedp)
 
-**Decision**: After modal automation, wait up to 60s total for entry (spec one minute). Ready when: (1) modal path complete, and (2) an iframe whose `src` contains `spribelaunch.com/aviator` exists, and (3) inside that frame, an element matching `div.game-logo` is visible. Implementation uses chromedp frame targeting (`chromedp.Run` with iframe node). Stand-in fake iframe uses the same `src` substring and inner `div.game-logo`.
+**Decision**: After modal automation, wait up to 60s total for entry (spec one minute). Ready when: (1) modal path complete, and (2) an iframe whose `src` contains `spribelaunch.com/aviator` exists (or other matchers in [contracts/aviator-entry.md](./contracts/aviator-entry.md)), and (3) inside that frame, a registered inner game-ready marker is visible. Implementation uses chromedp frame targeting (`chromedp.Run` with iframe node). Stand-in fake iframe uses the same `src` substring and inner `div.game-logo`.
 
-**Rationale**: Clarify session FR-008; RobotCasino `wait_for_aviator_iframe_to_load` pattern.
+**Supplemental CDP target probe (live)**: When Chrome exposes the game as a separate **page** target, the worker MAY also treat the run as ready (or detect `game_config`) by probing **one** target per poll—the first URL matching `^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)` via `pickFirstAviatorNextCDPTarget` (`internal/worker/spribe_probe.go`), on a ~2s throttle. Do not iterate **aviaport** or other Spribe CDP targets for entry.
 
-**Alternatives considered**: Modal dismiss only (rejected); screenshot pixel match (rejected).
+**Rationale**: Clarify session FR-008; RobotCasino `wait_for_aviator_iframe_to_load` pattern; live OOPIF aligns with **023** / **024** aviator-next host selection.
+
+**Alternatives considered**: Modal dismiss only (rejected); screenshot pixel match (rejected); probe every `aviatorTargetURL` CDP target (rejected).
 
 ## Decision: Currency modal automation (live + stand-in)
 

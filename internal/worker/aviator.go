@@ -424,26 +424,22 @@ func aviatorGameConfigFailedInTargets(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		frameCtx, cancel := chromedp.NewContext(ctx, chromedp.WithTargetID(info.TargetID))
-		probe, probeCancel := context.WithTimeout(frameCtx, 500*time.Millisecond)
-		failed, err := chromedp.Run(probe, chromedp.Evaluate[bool](aviatorConfigErrorScript))
-		probeCancel()
-		cancel()
-		if err != nil {
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-				continue
-			}
-			return false, err
-		}
-		if failed {
-			return true, nil
-		}
+	info := pickFirstAviatorNextCDPTarget(infos)
+	if info == nil {
+		return false, nil
 	}
-	return false, nil
+	frameCtx, cancel := chromedp.NewContext(ctx, chromedp.WithTargetID(info.TargetID))
+	defer cancel()
+	probe, probeCancel := context.WithTimeout(frameCtx, 500*time.Millisecond)
+	failed, err := chromedp.Run(probe, chromedp.Evaluate[bool](aviatorConfigErrorScript))
+	probeCancel()
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return false, nil
+		}
+		return false, err
+	}
+	return failed, nil
 }
 
 func aviatorGameConfigFailedAny(ctx context.Context) (bool, error) {
@@ -599,36 +595,28 @@ func gameReadyInAviatorTargets(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, info := range infos {
-		if !aviatorTargetURL(info.URL) {
-			continue
-		}
-		frameCtx, cancel := chromedp.NewContext(ctx, chromedp.WithTargetID(info.TargetID))
-		if failed, err := probeFrameTargetConfigError(frameCtx); err != nil {
-			cancel()
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-				continue
-			}
-			return false, err
-		} else if failed {
-			cancel()
-			return false, fmt.Errorf("game_config")
-		}
-		ready, err := probeFrameTargetReady(frameCtx)
-		if err != nil {
-			cancel()
-			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-				continue
-			}
-			return false, err
-		}
-		if ready {
-			cancel()
-			return true, nil
-		}
-		cancel()
+	info := pickFirstAviatorNextCDPTarget(infos)
+	if info == nil {
+		return false, nil
 	}
-	return false, nil
+	frameCtx, cancel := chromedp.NewContext(ctx, chromedp.WithTargetID(info.TargetID))
+	defer cancel()
+	if failed, err := probeFrameTargetConfigError(frameCtx); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return false, nil
+		}
+		return false, err
+	} else if failed {
+		return false, fmt.Errorf("game_config")
+	}
+	ready, err := probeFrameTargetReady(frameCtx)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return false, nil
+		}
+		return false, err
+	}
+	return ready, nil
 }
 
 func probeFrameTargetConfigError(frameCtx context.Context) (bool, error) {

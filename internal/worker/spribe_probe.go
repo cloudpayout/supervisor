@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +14,26 @@ import (
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
+
+// aviatorNextCDPTargetRE matches the live Spribe game host (.com or rotating spribegamingNNN.click).
+var aviatorNextCDPTargetRE = regexp.MustCompile(`(?i)^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`)
+
+// aviatorNextCDPTargetURL reports whether url is the aviator-next game CDP target.
+func aviatorNextCDPTargetURL(raw string) bool {
+	u := strings.TrimSpace(raw)
+	return u != "" && aviatorNextCDPTargetRE.MatchString(u)
+}
+
+// pickFirstAviatorNextCDPTarget returns the first page target matching aviatorNextCDPTargetURL.
+func pickFirstAviatorNextCDPTarget(infos []*target.Info) *target.Info {
+	for _, info := range infos {
+		if info == nil || info.Type != "page" || !aviatorNextCDPTargetURL(info.URL) {
+			continue
+		}
+		return info
+	}
+	return nil
+}
 
 // isolatedWorldEval configures Runtime.evaluate inside one frame's isolated world.
 // Scores uses a synchronous read (AwaitPromise false). Auto-cashout awaits the

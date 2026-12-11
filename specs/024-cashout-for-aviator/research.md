@@ -22,11 +22,11 @@
 
 ## R3: Frame / evaluation target
 
-**Decision (revised 2026-12-03)**: Evaluate through **`internal/worker/spribe_probe.go`**, the same helpers as `scores.Refresh`: `sortTargetsByAviatorPriority` on Spribe CDP targets, then `listPageFrames` (`Page.getFrameTree`) + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). **`pickPreferredGameFrame`** chooses one frame per poll and prefers **`aviator-next`** over **`aviaport`**. Scores calls the same list/sort/evaluate helpers and tries every matching frame in tree order. Use **`chromedp.WithDetachOnCancel`** on target sessions. See [plan.md](./plan.md) § `SetAutoCashout` — as built.
+**Decision (revised 2026-12-04)**: Evaluate through **`internal/worker/spribe_probe.go`**, the same helpers as `scores.Refresh`: **`pickFirstAviatorNextCDPTarget`** on URLs matching `^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`, then `listPageFrames` (`Page.getFrameTree`) + **`pickPreferredGameFrame`** with `autocashoutGameFrameURL` (regex or stand-in `frame=1` / `frame=live`) + `evaluateInIsolatedWorld` (world `supervisorAutoCashout`, `AwaitPromise`). At most one CDP page target and one frame per poll. Use **`chromedp.WithDetachOnCancel`** on target sessions. See [plan.md](./plan.md) § `SetAutoCashout` and [contracts/aviator-autocashout.md](./contracts/aviator-autocashout.md).
 
-**Rationale**: Script comment: “Run inside the Spribe game frame (not the casino top document).” Live OOPIF often omits Spribe from `GetTargets`; aviaport loader lacks bet panes until `aviator-next` mounts.
+**Rationale**: Script comment: “Run inside the Spribe game frame (not the casino top document).” Live OOPIF often omits Spribe from `GetTargets` until `aviator-next` mounts; **aviaport** lacks bet panes and must not be a CDP evaluate target.
 
-**Alternatives considered**: Top-document evaluate only (rejected). Single one-shot evaluate with **60s** budget only (rejected after live `no_pane`). Play-tab child-frame walk before targets (rejected — detach noise).
+**Alternatives considered**: Top-document evaluate only (rejected). Probe every `aviatorTargetURL` CDP target with priority sort (rejected 2026-12-04 — noisy, attaches to loader). Single one-shot evaluate with **60s** budget only (rejected after live `no_pane`).
 
 ## R4: Multiplier injection
 

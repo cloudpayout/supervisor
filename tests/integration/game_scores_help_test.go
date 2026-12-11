@@ -32,7 +32,7 @@ func TestGameScoresHelp(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(sout)
-	for _, want := range []string{"instance", "ready", "headless", "Aviator", "one-shot"} {
+	for _, want := range []string{"instance", "ready", "headless", "Aviator", "cumulative", "no longer shown"} {
 		if !strings.Contains(text, want) && !strings.Contains(strings.ToLower(text), strings.ToLower(want)) {
 			t.Fatalf("scores help missing %q: %s", want, text)
 		}

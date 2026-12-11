@@ -80,6 +80,41 @@ func TestMatchTargetForFrameURL(t *testing.T) {
 	}
 }
 
+func TestAviatorNextCDPTargetURL(t *testing.T) {
+	cases := []struct {
+		url  string
+		want bool
+	}{
+		{"", false},
+		{"https://aviaport.spribegaming.com/aviator", false},
+		{"https://aviator-next.spribegaming.com/", true},
+		{"https://aviator-next.spribegaming114.click/", true},
+		{"https://aviator-next.spribegaming115.click/?currency=MXN", true},
+		{"https://aviator-next.example/", false},
+	}
+	for _, tc := range cases {
+		if got := aviatorNextCDPTargetURL(tc.url); got != tc.want {
+			t.Fatalf("%q: got %v want %v", tc.url, got, tc.want)
+		}
+	}
+}
+
+func TestPickFirstAviatorNextCDPTarget(t *testing.T) {
+	infos := []*target.Info{
+		{TargetID: "port", Type: "page", URL: "https://aviaport.spribegaming.com/aviator"},
+		{TargetID: "next115", Type: "page", URL: "https://aviator-next.spribegaming115.click/"},
+		{TargetID: "next114", Type: "page", URL: "https://aviator-next.spribegaming114.click/"},
+		{TargetID: "sw", Type: "service_worker", URL: "https://aviator-next.spribegaming114.click/sw.js"},
+	}
+	got := pickFirstAviatorNextCDPTarget(infos)
+	if got == nil || got.TargetID != "next115" {
+		t.Fatalf("pick=%v", got)
+	}
+	if pickFirstAviatorNextCDPTarget(nil) != nil {
+		t.Fatal("expected nil")
+	}
+}
+
 func TestDecodeEvaluateValue(t *testing.T) {
 	if got := decodeEvaluateValue([]byte(`"1.21x"`)); got != "1.21x" {
 		t.Fatalf("quoted=%q", got)

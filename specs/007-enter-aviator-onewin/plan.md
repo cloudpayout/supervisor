@@ -104,7 +104,7 @@ tests/unit/
 3. Set registry `entry=entering` (if not already).
 4. Run `aviator.Entry(ctx, prefs)`:
    - Modal automation per [contracts/aviator-entry.md](./contracts/aviator-entry.md)
-   - Concurrent iframe wait where applicable
+   - Concurrent iframe wait where applicable; optional **aviator-next** CDP page-target probe (`pickFirstAviatorNextCDPTarget`, regex host — [contracts/aviator-entry.md](./contracts/aviator-entry.md))
    - 60s deadline
 5. Success: `entry=ready`, keep browser running.
 6. Failure: cancel, remove profile, remove registry row (no cookie values in errors).
