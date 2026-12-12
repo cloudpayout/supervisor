@@ -462,6 +462,7 @@ setTimeout(function() {
 	default:
 		raw, _ := json.Marshal(scores)
 		fmt.Fprintf(&b, `<script>
+window.__supervisorHydrated = false;
 setTimeout(function() {
   const block = document.createElement('div');
   block.className = 'payouts-block';
@@ -471,17 +472,19 @@ setTimeout(function() {
   const scores = %s;
   const block = document.querySelector('.payouts-block');
   if (!block) return;
-  for (const s of scores) {
+  block.replaceChildren(...scores.map((s) => {
     const d = document.createElement('div');
     d.className = 'payout';
     d.textContent = s;
-    block.appendChild(d);
-  }
+    return d;
+  }));
+  window.__supervisorHydrated = true;
 }, %d);
 </script>`, blockDelayMS, raw, blockDelayMS+pillDelayMS)
 	}
 	b.WriteString(`<script>
 async function supervisorSyncHistory(){
+  if (window.__supervisorHydrated === false) return;
   try {
     const r = await fetch('/supervisor-history');
     const scores = await r.json();

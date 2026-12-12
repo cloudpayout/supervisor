@@ -31,10 +31,22 @@ func TestGameScoresHeadlessSeeded(t *testing.T) {
 	if stderr != "" {
 		t.Fatalf("stderr %q", stderr)
 	}
-	if strings.TrimRight(stdout, "\n") != "1.63x\n1.37x\n3.15x" {
-		t.Fatalf("stdout %q", stdout)
+	if stdout != "" {
+		t.Fatalf("expected empty stdout on initial pre-load history, got %q", stdout)
 	}
-	assertStatusRunning(t, bin, env, id)
+	// Live round matching newest pre-load value (FR-006) plus another live round.
+	page.appendHistory("3.15x")
+	page.appendHistory("4.20x")
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		stdout, stderr, err = runGameScores(bin, env, id)
+		if err == nil && strings.TrimRight(stdout, "\n") == "3.15x\n4.20x" {
+			assertStatusRunning(t, bin, env, id)
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("live scores mismatch: stdout %q stderr %q err %v log %s", stdout, stderr, err, debugLog(t, regPath, id))
 }
 
 func TestGameScoresDemoSession(t *testing.T) {
@@ -58,9 +70,19 @@ func TestGameScoresDemoSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scores: %v stderr %s log %s", err, stderr, debugLog(t, regPath, id))
 	}
-	if strings.TrimRight(stdout, "\n") != "1.10x\n2.20x" {
-		t.Fatalf("stdout %q", stdout)
+	if stdout != "" {
+		t.Fatalf("expected empty stdout on initial pre-load history, got %q", stdout)
 	}
+	page.appendHistory("5.00x")
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		stdout, stderr, err = runGameScores(bin, env, id)
+		if err == nil && strings.TrimRight(stdout, "\n") == "5.00x" {
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("stdout %q stderr %q err %v", stdout, stderr, err)
 }
 
 func TestGameScoresSecondInvocation(t *testing.T) {
@@ -80,7 +102,7 @@ func TestGameScoresSecondInvocation(t *testing.T) {
 	waitEntry(t, regPath, id, "ready")
 
 	first, _, err := runGameScores(bin, env, id)
-	if err != nil || first != "1.63x\n" {
+	if err != nil || first != "" {
 		t.Fatalf("first %q err %v", first, err)
 	}
 	page.appendHistory("9.99x")
@@ -88,10 +110,23 @@ func TestGameScoresSecondInvocation(t *testing.T) {
 	var second string
 	for time.Now().Before(deadline) {
 		second, _, err = runGameScores(bin, env, id)
-		if err == nil && second == "1.63x\n9.99x\n" {
+		if err == nil && second == "9.99x\n" {
+			break
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	if second != "9.99x\n" {
+		t.Fatalf("second %q err %v", second, err)
+	}
+	page.appendHistory("2.50x")
+	deadline = time.Now().Add(5 * time.Second)
+	var third string
+	for time.Now().Before(deadline) {
+		third, _, err = runGameScores(bin, env, id)
+		if err == nil && third == "9.99x\n2.50x\n" {
 			return
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	t.Fatalf("second %q err %v", second, err)
+	t.Fatalf("third %q err %v", third, err)
 }

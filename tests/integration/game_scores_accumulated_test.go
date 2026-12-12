@@ -25,32 +25,30 @@ func TestGameScoresAccumulatedRollingStrip(t *testing.T) {
 	t.Cleanup(func() { stopID(t, bin, env, id) })
 	waitEntry(t, regPath, id, "ready")
 
-	deadline := time.Now().Add(8 * time.Second)
-	var first string
-	var err error
-	for time.Now().Before(deadline) {
-		first, _, err = runGameScores(bin, env, id)
-		if err == nil && first == "1.10x\n2.50x\n" {
-			break
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	if first != "1.10x\n2.50x\n" {
-		t.Fatalf("seed stdout %q err %v log %s", first, err, debugLog(t, regPath, id))
+	first, _, err := runGameScores(bin, env, id)
+	if err != nil || first != "" {
+		t.Fatalf("expected empty stdout on initial pre-load history, got %q err %v log %s", first, err, debugLog(t, regPath, id))
 	}
 
-	page.appendHistory("4.00x")
-	deadline = time.Now().Add(8 * time.Second)
+	var want []string
 	var second string
-	for time.Now().Before(deadline) {
-		second, _, err = runGameScores(bin, env, id)
-		if err == nil && second == "1.10x\n2.50x\n4.00x\n" {
-			break
+	for _, next := range []string{"4.00x", "5.00x", "6.00x"} {
+		page.appendHistory(next)
+		want = append(want, next)
+		wantOut := strings.Join(want, "\n") + "\n"
+		deadline := time.Now().Add(8 * time.Second)
+		synced := false
+		for time.Now().Before(deadline) {
+			second, _, err = runGameScores(bin, env, id)
+			if err == nil && second == wantOut {
+				synced = true
+				break
+			}
+			time.Sleep(250 * time.Millisecond)
 		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	if second != "1.10x\n2.50x\n4.00x\n" {
-		t.Fatalf("accumulated stdout %q err %v", second, err)
+		if !synced {
+			t.Fatalf("accumulated stdout %q want %q err %v", second, wantOut, err)
+		}
 	}
 
 	resp, err := http.Get(page.url + "supervisor-history")
@@ -63,11 +61,11 @@ func TestGameScoresAccumulatedRollingStrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	visible := string(raw)
-	if strings.Contains(visible, "1.10x") || !strings.Contains(visible, "2.50x") || !strings.Contains(visible, "4.00x") {
+	if strings.Contains(visible, "4.00x") || !strings.Contains(visible, "5.00x") || !strings.Contains(visible, "6.00x") {
 		t.Fatalf("visible strip %s", visible)
 	}
-	if strings.Count(strings.TrimRight(second, "\n"), "\n")+1 < 3 {
-		t.Fatalf("expected dropped pill retained: %q", second)
+	if strings.Count(strings.TrimRight(second, "\n"), "\n")+1 != 3 {
+		t.Fatalf("expected 3 live rounds retained: %q", second)
 	}
 	assertStatusRunning(t, bin, env, id)
 }

@@ -20,6 +20,10 @@ func TestStrategyStopsOnBetFailure(t *testing.T) {
 	}`)
 	id := startCasino(t, bin, env, file)
 	waitEntry(t, regPath, id, "ready")
+	// Pre-load low scores alone must not trigger a bet or stop; 5 live low rounds must.
+	time.Sleep(1500 * time.Millisecond)
+	assertStatusRunning(t, bin, env, id)
+	advanceStandInRounds(t, page, 5)
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		doc := readDoc(t, regPath)

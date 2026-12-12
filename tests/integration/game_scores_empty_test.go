@@ -4,6 +4,7 @@ package integration
 
 import (
 	"testing"
+	"time"
 )
 
 func TestGameScoresEmptyHistory(t *testing.T) {
@@ -29,4 +30,16 @@ func TestGameScoresEmptyHistory(t *testing.T) {
 	if stdout != "" || stderr != "" {
 		t.Fatalf("stdout %q stderr %q", stdout, stderr)
 	}
+
+	// FR-007: genuinely empty initial strip still captures the very first live round.
+	page.appendHistory("1.75x")
+	deadline := time.Now().Add(8 * time.Second)
+	for time.Now().Before(deadline) {
+		stdout, stderr, err = runGameScores(bin, env, id)
+		if err == nil && stdout == "1.75x\n" {
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	t.Fatalf("first live round after empty strip: stdout %q stderr %q err %v", stdout, stderr, err)
 }

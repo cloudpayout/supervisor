@@ -53,11 +53,7 @@ func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64,
 		if cur.Block >= len(prog.Blocks) {
 			continue
 		}
-		if prevLen == 0 {
-			cur.Rounds++
-		} else {
-			cur.Rounds += len(msg.Scores) - prevLen
-		}
+		cur.Rounds += len(msg.Scores) - prevLen
 		values := strategy.ParseMultipliers(msg.Scores)
 		if !prog.Fire(&cur, values) {
 			continue

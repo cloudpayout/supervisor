@@ -20,7 +20,15 @@ func TestScoresBindingApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), `"1.63x"`) || !strings.Contains(string(body), `"1.37x"`) {
+	if string(body) != `{"scores":[]}` {
+		t.Fatalf("expected empty session after initial baseline, got %s", body)
+	}
+	b.Apply(`{"v":1,"kind":"snapshot","scores":["1.63x","1.37x","2.50x"]}`)
+	body, err = b.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != `{"scores":["2.50x"]}` {
 		t.Fatalf("body %s", body)
 	}
 	b.Apply(`{"v":2,"kind":"snapshot","scores":["9x"]}`)
@@ -33,20 +41,22 @@ func TestScoresBindingApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	huge := strings.Repeat("1", 70<<10)
-	b.Apply(`{"v":1,"kind":"snapshot","scores":["` + huge + `"]}`)
+	b.Apply(`{"v":1,"kind":"snapshot","scores":["1.63x","1.37x","2.50x","` + huge + `"]}`)
 	after, err := b.SnapshotJSON()
 	if err != nil || !strings.Contains(string(after), huge) {
 		t.Fatalf("large visible score not merged: err %v len %d", err, len(after))
 	}
-	if !strings.Contains(string(after), "1.63x") {
+	if !strings.Contains(string(after), "2.50x") {
 		t.Fatalf("prior session dropped: %d bytes", len(after))
 	}
 }
 
 func TestSnapshotJSONNoByteCap(t *testing.T) {
 	b := &worker.ScoresBinding{}
-	scores := make([]string, 12000)
-	for i := range scores {
+	b.Apply(`{"v":1,"kind":"snapshot","scores":["1.00x"]}`)
+	scores := make([]string, 12001)
+	scores[0] = "1.00x"
+	for i := 1; i < len(scores); i++ {
 		scores[i] = "1.23x"
 	}
 	b.Apply(`{"v":1,"kind":"snapshot","scores":` + mustScores(t, scores) + `}`)
@@ -90,15 +100,20 @@ func TestReadScoresResponse(t *testing.T) {
 }
 
 func TestScoresBindingApplyCDPArgs(t *testing.T) {
-	inner := `{"v":1,"kind":"snapshot","scores":["1.63x"]}`
+	baseline, err := json.Marshal([]string{`{"v":1,"kind":"snapshot","scores":["0.90x"]}`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := `{"v":1,"kind":"snapshot","scores":["0.90x","1.63x"]}`
 	raw, err := json.Marshal([]string{inner})
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := &worker.ScoresBinding{}
+	b.Apply(string(baseline))
 	b.Apply(string(raw))
 	body, err := b.SnapshotJSON()
-	if err != nil || !strings.Contains(string(body), "1.63x") {
+	if err != nil || string(body) != `{"scores":["1.63x"]}` {
 		t.Fatalf("body %s err %v", body, err)
 	}
 }
