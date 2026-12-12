@@ -22,6 +22,7 @@ const (
 type Program struct {
 	Name   string
 	Blocks []Block
+	Loop   bool
 }
 
 // Block is the statements between bets (or from the start of the file).
@@ -81,6 +82,7 @@ func Parse(src string) (Program, error) {
 	var prog Program
 	var cur Block
 	var sawBet bool
+	var sawLoop bool
 	for _, line := range strings.Split(src, "\n") {
 		line = strings.TrimSpace(line)
 		if i := strings.Index(line, "#"); i >= 0 {
@@ -88,6 +90,9 @@ func Parse(src string) (Program, error) {
 		}
 		if line == "" {
 			continue
+		}
+		if sawLoop {
+			return Program{}, fmt.Errorf("strategy:invalid")
 		}
 		fields := strings.Fields(line)
 		switch {
@@ -121,6 +126,12 @@ func Parse(src string) (Program, error) {
 			prog.Blocks = append(prog.Blocks, cur)
 			cur = Block{}
 			sawBet = true
+		case len(fields) == 1 && fields[0] == "loop":
+			if !sawBet || cur.WaitRounds != 0 || len(cur.Conds) != 0 {
+				return Program{}, fmt.Errorf("strategy:invalid")
+			}
+			prog.Loop = true
+			sawLoop = true
 		default:
 			return Program{}, fmt.Errorf("strategy:invalid")
 		}
@@ -172,6 +183,9 @@ func (p Program) Fire(c *Cursor, scores []float64) bool {
 		return false
 	}
 	c.Block++
+	if c.Block >= len(p.Blocks) && p.Loop {
+		c.Block = 0
+	}
 	c.Rounds = 0
 	return true
 }

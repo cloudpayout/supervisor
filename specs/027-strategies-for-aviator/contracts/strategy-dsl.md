@@ -23,6 +23,7 @@ A file is a **sequence of blocks**. Each block is the lines after the previous `
 | | `when newest above <x>` | Newest `> x` |
 | | `when newest equals <x>` | abs(newest - x) <= 0.011 (same tolerance spirit as 024 multiplier) |
 | Action | `bet` | If the block’s wait is satisfied and every `when` in the block is true, attempt **one** bet on the first pane, then advance to the **next** block (round counter resets). Multiple `bet` lines per file are allowed (sequential blocks). |
+| Repeat | `loop` | Optional trailing directive after the final `bet`. When present, firing the final block wraps back to the first block (`Block = 0`, `Rounds = 0`) instead of ending the program. No statements may follow `loop`. |
 
 All `when` lines within a block are **AND**ed. An empty `when` list with only `wait` + `bet` fires after the wait when at least one round exists.
 
@@ -53,6 +54,6 @@ bet
 
 ## Forbidden in v1
 
-- Variables, loops, user functions
+- Variables, user functions
 - Stake or cashout changes
 - Second pane references
