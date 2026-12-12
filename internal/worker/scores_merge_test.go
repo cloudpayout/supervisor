@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -216,5 +217,83 @@ func TestMergeVisibleRepublishThenNewTailOnly(t *testing.T) {
 	}
 	if b.session[3] != "4.00x" {
 		t.Fatalf("session %v", b.session)
+	}
+}
+
+func TestMergeVisiblePast80PillRollingWindow(t *testing.T) {
+	b := &ScoresBinding{}
+	window := make([]string, 80)
+	for i := 0; i < 80; i++ {
+		window[i] = fmt.Sprintf("%.2fx", 1.01+float64(i)*0.01)
+	}
+	b.mergeVisibleIntoSession(window)
+	if len(b.session) != 80 {
+		t.Fatalf("initial len %d want 80", len(b.session))
+	}
+	for round := 80; round < 120; round++ {
+		nextPill := fmt.Sprintf("%.2fx", 1.01+float64(round)*0.01)
+		window = append([]string{nextPill}, window[:79]...)
+		b.mergeVisibleIntoSession(window)
+	}
+	if len(b.session) != 120 {
+		t.Fatalf("session len %d want 120", len(b.session))
+	}
+	if b.session[119] != fmt.Sprintf("%.2fx", 1.01+119*0.01) {
+		t.Fatalf("last score %q", b.session[119])
+	}
+}
+
+func TestMergeVisibleResyncsAfterLargeGapWhenLiveAdvances(t *testing.T) {
+	b := &ScoresBinding{}
+	initial := make([]string, 80)
+	for i := 0; i < 80; i++ {
+		initial[i] = fmt.Sprintf("%.2fx", 1.01+float64(i)*0.01)
+	}
+	b.mergeVisibleIntoSession(initial)
+
+	// Completely disjoint window after a long gap (e.g. >80 rounds elapsed).
+	jumped := make([]string, 80)
+	for i := 0; i < 80; i++ {
+		jumped[i] = fmt.Sprintf("%.2fx", 10.01+float64(i)*0.01)
+	}
+	// First read of jumped window does not bulk-append or poison lastVisible.
+	b.mergeVisibleIntoSession(jumped)
+	if len(b.session) != 80 {
+		t.Fatalf("first jumped read grew session to %d, want 80", len(b.session))
+	}
+	if !slicesEqual(b.lastVisible, initial) {
+		t.Fatalf("first jumped read poisoned lastVisible")
+	}
+
+	// Second read with one new round confirms the jumped window is actively advancing.
+	jumpedNext := append([]string{"25.50x"}, jumped[:79]...)
+	b.mergeVisibleIntoSession(jumpedNext)
+	if len(b.session) != 81 || b.session[80] != "25.50x" {
+		t.Fatalf("resync failed: len %d tail %v", len(b.session), b.session[len(b.session)-2:])
+	}
+	if !slicesEqual(b.lastVisible, jumpedNext) {
+		t.Fatalf("lastVisible did not update after confirmed advance")
+	}
+
+	// Subsequent rounds now align normally against the resynced lastVisible.
+	jumpedThird := append([]string{"30.00x"}, jumpedNext[:79]...)
+	b.mergeVisibleIntoSession(jumpedThird)
+	if len(b.session) != 82 || b.session[81] != "30.00x" {
+		t.Fatalf("post-resync round failed: len %d tail %v", len(b.session), b.session[len(b.session)-2:])
+	}
+}
+
+func TestMergeVisibleRepeatedFrozenStaleDoesNotPoison(t *testing.T) {
+	b := &ScoresBinding{}
+	fresh := []string{"1.00x", "2.00x", "3.00x", "4.00x", "5.00x", "6.00x", "7.00x", "8.00x", "9.00x"}
+	b.mergeVisibleIntoSession(fresh)
+	stale := []string{"9.90x", "8.80x", "7.70x", "6.60x", "5.50x", "4.40x", "3.30x", "2.20x", "1.10x"}
+	b.mergeVisibleIntoSession(stale)
+	b.mergeVisibleIntoSession(stale)
+	if !slicesEqual(b.lastVisible, fresh) {
+		t.Fatalf("repeated frozen stale poisoned lastVisible: %v", b.lastVisible)
+	}
+	if len(b.session) != len(fresh) {
+		t.Fatalf("repeated frozen stale grew session: %v", b.session)
 	}
 }

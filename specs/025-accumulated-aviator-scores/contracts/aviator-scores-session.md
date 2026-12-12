@@ -35,8 +35,13 @@ Given previous visible strip `P` and new visible strip `V` (DOM order). `P` is e
 - A shorter `V` that is already a contiguous sub-window of `P` MUST NOT update `P` or grow `A`.
 - A full window that is already a contiguous slice of `A`, and that does not overlap `P`, MUST NOT be appended again.
 - Update `P` to `V` only when a core matched (including an empty delta) or this was the first snapshot. A failed alignment MUST leave `P` unchanged.
+- **Confirmed-advance resync**: If core alignment against `P` fails (and `V` is not already a contiguous slice of `A`), record `V` as a pending candidate without appending or updating `P`. If a subsequent read equals that candidate (a frozen stale strip), do nothing. If a subsequent read aligns with that candidate with a non-empty delta (confirming the live strip is actively advancing), append only that delta, update `P` to the new strip, and clear the pending candidate.
 
 Normalize multiplier strings with `strings.TrimSpace`; skip empty pill texts before merge.
+
+## Background polling (normative)
+
+After Aviator ready (following initial observer install/seed), the worker MUST run a periodic background `Refresh` loop (`pollScores`, every 3s with a 4s per-poll timeout) for the lifetime of the worker context so OOPIF game frames where `Runtime.addBinding` cannot attach continue accumulating rounds when the operator is not invoking `game scores`. Background polls use a non-blocking `TryLock` on the refresh mutex so operator `SCORES` requests are never delayed.
 
 ## Refresh (normative)
 
