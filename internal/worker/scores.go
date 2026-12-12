@@ -22,8 +22,10 @@ const (
 	scoresObserverBudget     = 60 * time.Second
 	scoresReadProbe          = 800 * time.Millisecond
 	scoresRefreshHandler     = 10 * time.Second
-	scoresTargetsProbe       = 3 * time.Second
-	scoresObserverPullPeriod = 2 * time.Second
+	scoresTargetsProbe          = 3 * time.Second
+	scoresObserverPullPeriod    = 2 * time.Second
+	scoresBackgroundPollPeriod  = 3 * time.Second
+	scoresBackgroundPollTimeout = 4 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
 	ScoresSocketBudget = 15 * time.Second
 )
@@ -33,14 +35,16 @@ const (
 // latest on-screen strip used as merge input. A new ScoresBinding starts empty
 // (no carry-over across instance runs).
 type ScoresBinding struct {
-	mu           sync.Mutex
-	session      []string
-	lastVisible  []string
-	latest       []string
-	hasSnapshot  bool
-	installed    bool
-	gameCtx      map[target.ID]context.Context
-	knownTargets map[target.ID]string
+	mu             sync.Mutex
+	refreshMu      sync.Mutex
+	session        []string
+	lastVisible    []string
+	pendingVisible []string
+	latest         []string
+	hasSnapshot    bool
+	installed      bool
+	gameCtx        map[target.ID]context.Context
+	knownTargets   map[target.ID]string
 }
 
 // Apply stores a valid v1 visible-strip snapshot by merging it into the session log.
@@ -90,6 +94,7 @@ func (b *ScoresBinding) BeginSessionRecording() {
 	b.mu.Lock()
 	b.session = nil
 	b.lastVisible = nil
+	b.pendingVisible = nil
 	b.latest = nil
 	b.hasSnapshot = false
 	b.mu.Unlock()
@@ -111,6 +116,7 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	}
 
 	if slices.Equal(b.lastVisible, cp) {
+		b.pendingVisible = nil
 		b.latest = append([]string(nil), b.session...)
 		b.hasSnapshot = true
 		return
@@ -139,6 +145,20 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	} else if len(cp) == 1 && cp[0] != b.session[len(b.session)-1] {
 		toAppend = cp
 		tracked = true
+	} else if len(b.pendingVisible) > 0 {
+		// If lastVisible fell completely behind the live strip (e.g. after a long pause),
+		// recover only once a second read confirms the new window is actively advancing.
+		// A frozen stale strip repeats itself and never produces a non-empty delta.
+		if !slices.Equal(b.pendingVisible, cp) {
+			if delta, ok := visibleDelta(b.pendingVisible, cp); ok && len(delta) > 0 {
+				toAppend = delta
+				tracked = true
+			} else {
+				b.pendingVisible = cp
+			}
+		}
+	} else {
+		b.pendingVisible = cp
 	}
 	toAppend = trimAlreadyRecorded(b.session, toAppend)
 	if len(toAppend) > 0 {
@@ -146,6 +166,7 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	}
 	if tracked {
 		b.lastVisible = cp
+		b.pendingVisible = nil
 	}
 	b.latest = append([]string(nil), b.session...)
 	b.hasSnapshot = true
@@ -658,11 +679,46 @@ func (b *ScoresBinding) Refresh(ctx context.Context) bool {
 	if b == nil || ctx.Err() != nil {
 		return false
 	}
+	b.refreshMu.Lock()
+	defer b.refreshMu.Unlock()
+	return b.refreshLocked(ctx)
+}
+
+func (b *ScoresBinding) tryRefresh(ctx context.Context) bool {
+	if b == nil || ctx.Err() != nil {
+		return false
+	}
+	if !b.refreshMu.TryLock() {
+		return false
+	}
+	defer b.refreshMu.Unlock()
+	return b.refreshLocked(ctx)
+}
+
+func (b *ScoresBinding) refreshLocked(ctx context.Context) bool {
 	if visible, ok := b.pullPreferredVisible(ctx); ok && len(visible) > 0 {
 		b.mergeVisibleIntoSession(visible)
 		return true
 	}
 	return false
+}
+
+// pollScores periodically refreshes the visible Aviator strip for the lifetime of ctx.
+// On live OOPIF frames where Runtime.addBinding cannot attach, this keeps session
+// accumulation advancing even when the operator is not actively running game scores.
+func (b *ScoresBinding) pollScores(ctx context.Context) {
+	ticker := time.NewTicker(scoresBackgroundPollPeriod)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			pollCtx, cancel := context.WithTimeout(ctx, scoresBackgroundPollTimeout)
+			b.tryRefresh(pollCtx)
+			cancel()
+		}
+	}
 }
 
 // pullPreferredVisible reads .payouts-block the same way autocashout finds the game:

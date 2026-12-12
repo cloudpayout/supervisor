@@ -230,6 +230,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			if err := InstallAviatorScoresObserver(taskCtx, scores); err != nil {
 				sink.Notice("scores observer: " + err.Error())
 			}
+			scores.pollScores(taskCtx)
 		}()
 		go scores.pollKnownTargets(taskCtx)
 		go RunStrategy(taskCtx, prog, prefs.AutoCashout, scores, taskCancel, sink.Notice)

@@ -189,3 +189,11 @@ Single Go module: `internal/worker/`, `internal/cli/`, `tests/unit/`, `tests/int
 - [x] T026 Align `mergeVisibleIntoSession` with insertion + rolling-tail rules in [contracts/aviator-scores-session.md](./contracts/aviator-scores-session.md) (`internal/worker/scores.go`)
 - [x] T027 Add unit tests: republish dedup, insert-before-suffix, `pickScoreWindow` (`internal/worker/scores_merge_test.go`)
 - [x] T028 [P] Reconcile **025** `spec.md`, `plan.md`, `research.md` (R2/R8/R9), `data-model.md`, `quickstart.md` with amended merge and `Refresh` selection; add **FR-013** / **FR-014** to `spec.md`
+
+## Post-delivery — OOPIF background polling & gap resync (2026-12-11)
+
+**Context**: Live instances stopped adding scores after ~80 rounds when left idle because `InstallAviatorScoresObserver` returned after the first OOPIF snapshot with no background poller, allowing `lastVisible` to fall >2/3 behind `.payouts-block` and permanently fail `visibleDelta`.
+
+- [x] T029 Add `pollScores` background refresh loop (3s period, `refreshMu` serialization with non-blocking `TryLock`) in `internal/worker/scores.go` and invoke it after `InstallAviatorScoresObserver` in `internal/worker/run.go` (**FR-015**)
+- [x] T030 Add two-step confirmed-advance resync (`pendingVisible`) in `mergeVisibleIntoSession` (`internal/worker/scores.go`) and unit tests in `internal/worker/scores_merge_test.go` (**FR-013**)
+- [x] T031 [P] Update **025** `spec.md` (**FR-013**, **FR-015**), `plan.md`, `contracts/aviator-scores-session.md`, and `tasks.md`
