@@ -28,7 +28,7 @@ func TestSessionFileRules(t *testing.T) {
 
 	casinoID, got, prefsFull, err := session.Parse(write("full.json", `{
 		"casino": "onewin",
-		"data": {"auto_cashout": 2.35, "strategy": "threelow"},
+		"data": {"auto_cashout": 2.35, "strategy": "fivelow"},
 		"cookies": [{
 			"name": "session-id",
 			"value": "`+secret+`",
@@ -54,11 +54,11 @@ func TestSessionFileRules(t *testing.T) {
 	if got[0].Expires == nil || !got[0].Expires.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("expires %+v", got[0].Expires)
 	}
-	if prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "threelow" {
+	if prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "fivelow" {
 		t.Fatalf("prefs %+v", prefsFull)
 	}
 
-	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","data":{"auto_cashout":1.21,"strategy":"threelow"},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
+	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","data":{"auto_cashout":1.21,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestSessionFileRules(t *testing.T) {
 		t.Fatalf("maxAge expiry %+v", aged[0].Expires)
 	}
 
-	_, two, _, err := session.Parse(write("two.json", `{"casino":"onewin","data":{"auto_cashout":10.25,"strategy":"threelow"},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
+	_, two, _, err := session.Parse(write("two.json", `{"casino":"onewin","data":{"auto_cashout":10.25,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
 	if err != nil || len(two) != 2 {
 		t.Fatalf("%v %+v", err, two)
 	}
@@ -105,7 +105,7 @@ func TestSessionFileRules(t *testing.T) {
 		{"missing auto_cashout", `{"casino":"onewin","data":{},"cookies":[{"name":"a","value":"b"}]}`},
 		{"negative auto_cashout", `{"casino":"onewin","data":{"auto_cashout":-1},"cookies":[{"name":"a","value":"b"}]}`},
 		{"string auto_cashout", `{"casino":"onewin","data":{"auto_cashout":"2.35"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"extra data key", `{"casino":"onewin","data":{"auto_cashout":2,"strategy":"threelow","pane":1},"cookies":[{"name":"a","value":"b"}]}`},
+		{"extra data key", `{"casino":"onewin","data":{"auto_cashout":2,"strategy":"fivelow","pane":1},"cookies":[{"name":"a","value":"b"}]}`},
 		{"missing strategy", `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b"}]}`},
 		{"bad strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"Nope"},"cookies":[{"name":"a","value":"b"}]}`},
 		{"unknown strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"missing"},"cookies":[{"name":"a","value":"b"}]}`},
@@ -125,16 +125,16 @@ func TestSessionFileRules(t *testing.T) {
 		"currency":"MXN",
 		"demo":true,
 		"locale":"es-MX",
-		"data":{"auto_cashout":1.21,"strategy":"threelow"},
+		"data":{"auto_cashout":1.21,"strategy":"fivelow"},
 		"cookies":[{"name":"a","value":"b"}]
 	}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefs.Currency != "MXN" || !prefs.Demo || prefs.Locale != "es-MX" || prefs.AutoCashout != 1.21 || prefs.Strategy != "threelow" {
+	if prefs.Currency != "MXN" || !prefs.Demo || prefs.Locale != "es-MX" || prefs.AutoCashout != 1.21 || prefs.Strategy != "fivelow" {
 		t.Fatalf("%+v", prefs)
 	}
-	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","data":{"auto_cashout":0,"strategy":"threelow"},"cookies":[{"name":"a","value":"b"}]}`), now)
+	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","data":{"auto_cashout":0,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}

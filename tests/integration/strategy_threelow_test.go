@@ -24,7 +24,7 @@ func runWaitThenBet(t *testing.T, demo bool) {
 	bin := supervisorBin(t)
 	secret := "strategy-secret"
 	page := newStandIn(t, "session-id", secret)
-	page.setHistory([]string{"1.10x", "1.20x"})
+	page.setHistory([]string{"1.10x", "1.20x", "1.30x", "1.40x"})
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	demoField := ""
@@ -32,7 +32,7 @@ func runWaitThenBet(t *testing.T, demo bool) {
 		demoField = `"demo":true,`
 	}
 	file := writeSession(t, `{
-		"casino":"onewin",`+demoField+`"data":{"auto_cashout":2.35,"strategy":"threelow"},
+		"casino":"onewin",`+demoField+`"data":{"auto_cashout":2.35,"strategy":"fivelow"},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -59,13 +59,13 @@ func TestOnewinAviatorStrategyAccumulatedRollingStrip(t *testing.T) {
 	bin := supervisorBin(t)
 	secret := "strategy-accum"
 	page := newStandIn(t, "session-id", secret)
-	// Visible strip holds only 2 pills, so the 3rd low score rolls an earlier pill off-screen.
+	// Visible strip holds only 2 pills, so the 5th low score rolls earlier pills off-screen.
 	page.setVisibleCap(2)
-	page.setHistory([]string{"3.00x", "1.10x"})
+	page.setHistory([]string{"3.00x", "1.10x", "1.20x"})
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},
+		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow"},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -75,9 +75,9 @@ func TestOnewinAviatorStrategyAccumulatedRollingStrip(t *testing.T) {
 	if countStandInEvents(page, "bet-placed") != 0 {
 		t.Fatal("bet before three low scores")
 	}
-	// Advance 2 low rounds (1.01x, 1.02x). Visible strip only shows [1.01x, 1.02x],
-	// but accumulated session history has [3.00x, 1.10x, 1.01x, 1.02x], so threelow fires.
-	advanceStandInRounds(t, page, 2)
+	// Advance 3 low rounds (1.01x, 1.02x, 1.03x). Visible strip only shows [1.02x, 1.03x],
+	// but accumulated session history has [3.00x, 1.10x, 1.20x, 1.01x, 1.02x, 1.03x], so fivelow fires.
+	advanceStandInRounds(t, page, 3)
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
 		if countStandInEvents(page, "bet-placed") > 0 {

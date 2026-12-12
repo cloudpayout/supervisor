@@ -11,11 +11,11 @@ func TestStrategyStopsOnBetFailure(t *testing.T) {
 	secret := "strategy-nobet"
 	page := newStandIn(t, "session-id", secret)
 	page.noBet = true
-	page.setHistory([]string{"1.10x", "1.20x", "1.30x"})
+	page.setHistory([]string{"1.10x", "1.20x", "1.30x", "1.40x", "1.50x"})
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},
+		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow"},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -46,7 +46,7 @@ func TestStrategyStopsOnPaneDrift(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"threelow"},
+		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow"},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)

@@ -3,7 +3,7 @@ package strategy
 import "testing"
 
 func TestParseThreelow(t *testing.T) {
-	prog, err := Load("threelow")
+	prog, err := Load("fivelow")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -11,16 +11,16 @@ func TestParseThreelow(t *testing.T) {
 		t.Fatalf("%+v", prog)
 	}
 	cond := prog.Blocks[0].Conds[0]
-	if cond.Kind != "last_below" || cond.K != 3 || cond.X != 2 {
+	if cond.Kind != "last_below" || cond.K != 5 || cond.X != 2 {
 		t.Fatalf("%+v", cond)
 	}
-	if prog.Ready([]float64{1.1, 1.2}, 2) {
+	if prog.Ready([]float64{1.1, 1.2, 1.3, 1.4}, 4) {
 		t.Fatal("ready too early")
 	}
-	if !prog.Ready([]float64{1.1, 1.2, 1.4}, 3) {
+	if !prog.Ready([]float64{1.1, 1.2, 1.4, 1.5, 1.6}, 5) {
 		t.Fatal("expected ready")
 	}
-	if prog.Ready([]float64{1.1, 1.2, 3}, 3) {
+	if prog.Ready([]float64{1.1, 1.2, 1.4, 1.5, 3}, 5) {
 		t.Fatal("high score should wait")
 	}
 }
@@ -39,16 +39,16 @@ func TestWaitRoundsThenBet(t *testing.T) {
 }
 
 func TestThreelowNewestFirstDOM(t *testing.T) {
-	prog, err := Load("threelow")
+	prog, err := Load("fivelow")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Left/newest-first strip: three blues then a high older round.
-	raw := []string{"1.05x", "1.20x", "1.10x", "9.00x"}
+	// Left/newest-first strip: five blues then a high older round.
+	raw := []string{"1.05x", "1.20x", "1.10x", "1.30x", "1.40x", "9.00x"}
 	if !prog.Ready(HistoryMultipliers(raw), 1) {
-		t.Fatal("expected ready when three newest crashes are below 2.00")
+		t.Fatal("expected ready when five newest crashes are below 2.00")
 	}
-	if prog.Ready(HistoryMultipliers([]string{"2.10x", "1.05x", "1.10x"}), 1) {
+	if prog.Ready(HistoryMultipliers([]string{"2.10x", "1.05x", "1.10x", "1.20x", "1.30x"}), 1) {
 		t.Fatal("newest above threshold should not fire")
 	}
 }

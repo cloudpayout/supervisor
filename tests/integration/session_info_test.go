@@ -159,7 +159,7 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 		t.Fatalf("lines %d: %q", len(lines), stdout)
 	}
 	wantStrategy := "strategy: null"
-	if casino == "onewin" && lines[2] == "strategy: threelow" {
+	if casino == "onewin" && lines[2] == "strategy: fivelow" {
 		wantStrategy = lines[2]
 	}
 	if lines[0] != "casino: "+casino || lines[1] != "game: "+game || lines[2] != wantStrategy {
