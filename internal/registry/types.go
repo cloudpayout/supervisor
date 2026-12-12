@@ -36,6 +36,8 @@ type Instance struct {
 	// Entry is entering or ready while onewin Aviator entry is in progress or done.
 	// A blank start omits it. Failure removes the row instead of storing a reason.
 	Entry string `json:"entry,omitempty"`
+	// Strategy is the bundled rule name for a strategy-backed onewin run (025).
+	Strategy string `json:"strategy,omitempty"`
 	// MemoryLimitBytes is the optional --memory-limit in bytes (mebibyte parsing). Minimum 1 when set.
 	MemoryLimitBytes uint64 `json:"memory_limit_bytes,omitempty"`
 	// MemoryThresholdPercent is 1–100 when a memory limit is set.

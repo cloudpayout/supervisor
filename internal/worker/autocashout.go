@@ -37,6 +37,7 @@ var retryableAutoCashoutSteps = map[string]bool{
 	"no_spinner":           true,
 	"spinner_disabled":     true,
 	"no_input":             true,
+	"no_bet_button":        true,
 }
 
 func autoCashoutStepRetryable(step string) bool {

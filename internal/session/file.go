@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cloudpayout/supervisor/internal/casino"
+	"github.com/cloudpayout/supervisor/internal/strategy"
 )
 
 // PlayPreferences are Aviator entry choices from a session file.
@@ -23,6 +24,7 @@ type PlayPreferences struct {
 	Demo        bool
 	Locale      string
 	AutoCashout float64
+	Strategy    string
 }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -90,11 +92,12 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
-	auto, err := autoCashout(found.ID, doc.Data)
+	auto, strat, err := sessionData(found.ID, doc.Data)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
 	prefs.AutoCashout = auto
+	prefs.Strategy = strat
 	if len(doc.Cookies) < 1 {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: cookies must contain at least one cookie")
 	}
@@ -129,39 +132,45 @@ func preferences(currency *string, demo *bool, locale *string) (PlayPreferences,
 	return prefs, nil
 }
 
-// autoCashout enforces specs/024-cashout-for-aviator: onewin requires data.auto_cashout,
-// a finite JSON number >= 0, and no other keys under data.
-func autoCashout(casinoID string, raw json.RawMessage) (float64, error) {
+// sessionData enforces onewin data.auto_cashout (024) and data.strategy (025).
+func sessionData(casinoID string, raw json.RawMessage) (float64, string, error) {
 	trimmed := bytes.TrimSpace(raw)
 	present := len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
 	if casinoID != "onewin" {
 		if present {
-			return 0, fmt.Errorf("data is not supported")
+			return 0, "", fmt.Errorf("data is not supported")
 		}
-		return 0, nil
+		return 0, "", nil
 	}
 	if !present {
-		return 0, fmt.Errorf("data is required")
+		return 0, "", fmt.Errorf("data is required")
 	}
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
 	var data struct {
 		AutoCashout *float64 `json:"auto_cashout"`
+		Strategy    *string  `json:"strategy"`
 	}
 	if err := dec.Decode(&data); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return 0, fmt.Errorf("data: extra data")
+		return 0, "", fmt.Errorf("data: extra data")
 	}
 	if data.AutoCashout == nil {
-		return 0, fmt.Errorf("auto_cashout is required")
+		return 0, "", fmt.Errorf("auto_cashout is required")
 	}
 	v := *data.AutoCashout
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, fmt.Errorf("auto_cashout must be a non-negative number")
+		return 0, "", fmt.Errorf("auto_cashout must be a non-negative number")
 	}
-	return v, nil
+	if data.Strategy == nil || *data.Strategy == "" {
+		return 0, "", fmt.Errorf("strategy is required")
+	}
+	if _, err := strategy.Load(*data.Strategy); err != nil {
+		return 0, "", err
+	}
+	return v, *data.Strategy, nil
 }
 
 func decodeCookie(raw json.RawMessage, now time.Time) (Cookie, error) {

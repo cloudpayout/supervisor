@@ -1,6 +1,6 @@
 # Feature Specification: Record One Test Result on Each Change
 
-**Feature Branch**: `003-record-test-results`
+**Feature Branch**: `026-record-test-results`
 
 **Created**: 2026-11-13
 

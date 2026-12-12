@@ -1,8 +1,8 @@
 # Implementation Plan: Record One Test Result on Each Change
 
-**Branch**: `003-record-test-results` | **Date**: 2026-11-13 | **Spec**: [spec.md](./spec.md)
+**Branch**: `026-record-test-results` | **Date**: 2026-11-13 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `specs/003-record-test-results/spec.md`
+**Input**: Feature specification from `specs/026-record-test-results/spec.md`
 
 ## Summary
 
@@ -34,12 +34,12 @@ Every push and every pull request, including forks and any branch, gets one reco
 
 | Principle | Status | Notes |
 |-----------|--------|-------|
-| I. Spec Before Implementation | Pass | Spec `003-record-test-results` is the source. The workflow file must cite that spec. This plan does not start implementation. |
+| I. Spec Before Implementation | Pass | Spec `026-record-test-results` is the source. The workflow file must cite that spec. This plan does not start implementation. |
 | II. CLI as the Operator Interface | Pass | No new operator surface. The check runs the existing CLI tests. |
 | III. Multiple Browser Instances | Pass | Tests keep using chromedp. Allocator options are not changed. |
 | IV. Supervisor Owns the Run | Pass | No change to who starts, monitors, or stops a run. |
 | V. Named Casinos and Games Only | Pass | Default `go test ./...` has no external casino check. The ten-instance check stays out. |
-| Technical constraints | Pass | Go comes from `go.mod` (1.27.1). Module path unchanged. No secrets committed. Feature directory is `003`. |
+| Technical constraints | Pass | Go comes from `go.mod` (1.27.1). Module path unchanged. No secrets committed. Feature directory is `026`. |
 | Delivery workflow | Pass | Plan follows the spec. The check runs the start, status, and stop tests that already exist, without a live casino. |
 
 **Post–Phase 1 re-check**: Pass. The contract, data model, and quickstart add one read-only job whose result is visible and does not decide the merge. They do not add a required status check, a code-owner review, a second execution, a second operator interface, a shared browser profile, a casino check, or a secret in the repository.
@@ -49,7 +49,7 @@ Every push and every pull request, including forks and any branch, gets one reco
 ### Documentation (this feature)
 
 ```text
-specs/003-record-test-results/
+specs/026-record-test-results/
 ├── plan.md              # This file
 ├── research.md          # Phase 0
 ├── data-model.md        # Phase 1

@@ -26,7 +26,7 @@ func newSessionInfoCmd() *cobra.Command {
   strategy: null
   date: 2026-11-26 09:15
 
-strategy is always null in this version. date is UTC as YYYY-MM-DD HH:MM.
+strategy is the bundled name for a strategy-backed run, or null. date is UTC as YYYY-MM-DD HH:MM.
 A missing instance ID is a usage error. An unknown ID is not found.
 Success writes only those lines to standard output. Failures leave standard output empty.`,
 		Args: cobra.ExactArgs(1),
@@ -50,8 +50,12 @@ func FormatSessionInfo(inst registry.Instance) string {
 			game = found.Game
 		}
 	}
+	strategyName := "null"
+	if inst.Strategy != "" {
+		strategyName = inst.Strategy
+	}
 	date := inst.CreatedAt.UTC().Format(sessionDateLayout)
-	return fmt.Sprintf("casino: %s\ngame: %s\nstrategy: null\ndate: %s\n", casinoID, game, date)
+	return fmt.Sprintf("casino: %s\ngame: %s\nstrategy: %s\ndate: %s\n", casinoID, game, strategyName, date)
 }
 
 func runSessionInfo(id string) error {
