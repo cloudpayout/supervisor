@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -24,7 +25,8 @@ func runWaitThenBet(t *testing.T, demo bool) {
 	bin := supervisorBin(t)
 	secret := "strategy-secret"
 	page := newStandIn(t, "session-id", secret)
-	page.setHistory([]string{"1.10x", "1.20x", "1.30x", "1.40x"})
+	// Pre-load history already has 5 low scores; strategy must ignore them and not bet.
+	page.setHistory([]string{"1.10x", "1.20x", "1.30x", "1.40x", "1.50x"})
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	demoField := ""
@@ -40,8 +42,15 @@ func runWaitThenBet(t *testing.T, demo bool) {
 	waitEntry(t, regPath, id, "ready")
 	time.Sleep(2 * time.Second)
 	if countStandInEvents(page, "bet-placed") != 0 {
-		t.Fatal("bet before third low score")
+		t.Fatal("bet placed on pre-load history")
 	}
+	// Fewer than 5 live low rounds must not blend with pre-load history (FR-005).
+	advanceStandInRounds(t, page, 4)
+	time.Sleep(2 * time.Second)
+	if countStandInEvents(page, "bet-placed") != 0 {
+		t.Fatal("bet placed after fewer than 5 live low rounds")
+	}
+	// 5th live low round satisfies fivelow.
 	advanceStandInRounds(t, page, 1)
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
@@ -75,9 +84,12 @@ func TestOnewinAviatorStrategyAccumulatedRollingStrip(t *testing.T) {
 	if countStandInEvents(page, "bet-placed") != 0 {
 		t.Fatal("bet before three low scores")
 	}
-	// Advance 3 low rounds (1.01x, 1.02x, 1.03x). Visible strip only shows [1.02x, 1.03x],
-	// but accumulated session history has [3.00x, 1.10x, 1.20x, 1.01x, 1.02x, 1.03x], so fivelow fires.
-	advanceStandInRounds(t, page, 3)
+	// Advance 5 distinct low rounds one at a time so each visibleCap=2 rolling window renders
+	// and is observed before the next round arrives (FR-003).
+	for i := 0; i < 5; i++ {
+		page.appendHistory(fmt.Sprintf("1.%02dx", i+1))
+		time.Sleep(600 * time.Millisecond)
+	}
 	deadline := time.Now().Add(45 * time.Second)
 	for time.Now().Before(deadline) {
 		if countStandInEvents(page, "bet-placed") > 0 {

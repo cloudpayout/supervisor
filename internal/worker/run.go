@@ -212,6 +212,9 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			return err
 		}
 		scores.BeginSessionRecording()
+		seedCtx, seedCancel := context.WithTimeout(taskCtx, scoresBaselineSeedBudget)
+		scores.Refresh(seedCtx)
+		seedCancel()
 		if err := reg.Update(func(doc *registry.Document) error {
 			i := doc.Find(id)
 			if i < 0 {

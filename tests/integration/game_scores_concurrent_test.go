@@ -57,10 +57,17 @@ func TestGameScoresDuringWatch(t *testing.T) {
 		t.Fatal("watch did not print URL")
 	}
 
-	out, stderr, err := runGameScores(bin, env, id)
-	if err != nil || strings.TrimSpace(out) != "2.00x" {
-		t.Fatalf("scores %q stderr %q err %v", out, stderr, err)
+	page.appendHistory("3.10x")
+	deadline := time.Now().Add(8 * time.Second)
+	var out, stderr string
+	for time.Now().Before(deadline) {
+		out, stderr, err = runGameScores(bin, env, id)
+		if err == nil && strings.TrimSpace(out) == "3.10x" {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
+	t.Fatalf("scores %q stderr %q err %v", out, stderr, err)
 }
 
 func TestGameScoresDuringScreenshot(t *testing.T) {
@@ -79,6 +86,7 @@ func TestGameScoresDuringScreenshot(t *testing.T) {
 	t.Cleanup(func() { stopID(t, bin, env, id) })
 	waitEntry(t, regPath, id, "ready")
 
+	page.appendHistory("5.50x")
 	shotDone := make(chan error, 1)
 	go func() {
 		cmd := exec.Command(bin, "screenshot", id)
@@ -88,8 +96,17 @@ func TestGameScoresDuringScreenshot(t *testing.T) {
 		shotDone <- err
 	}()
 
-	out, stderr, err := runGameScores(bin, env, id)
-	if err != nil || strings.TrimSpace(out) != "4.20x" {
+	deadline := time.Now().Add(8 * time.Second)
+	var out, stderr string
+	var err error
+	for time.Now().Before(deadline) {
+		out, stderr, err = runGameScores(bin, env, id)
+		if err == nil && strings.TrimSpace(out) == "5.50x" {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	if err != nil || strings.TrimSpace(out) != "5.50x" {
 		t.Fatalf("scores %q stderr %q err %v", out, stderr, err)
 	}
 	select {

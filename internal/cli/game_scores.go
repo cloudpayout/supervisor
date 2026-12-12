@@ -23,9 +23,9 @@ func newGameScoresCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "scores <instance-id>",
 		Short: "Print accumulated Aviator round history for a running instance",
-		Long: `Prints one Aviator round multiplier per line from the session history recorded since Aviator ready.
+		Long: `Prints one Aviator round multiplier per line from the live session history recorded after the game loads for the current instance run.
 
-Output is cumulative for the current instance run, oldest to newest, including multipliers no longer shown in the on-screen history strip. The instance ID is required. The command does not read standard input.
+Pre-existing historical multipliers displayed on initial game load are excluded. Output is cumulative for the current instance run, oldest to newest, including multipliers no longer shown in the on-screen history strip. The instance ID is required. The command does not read standard input.
 
 Only game aviator is supported. The instance must be running with Aviator ready (for onewin, registry entry ready, not entering). Headed and headless instances are both supported with no extra display-mode flag. Stand-in and live origins use the same rules.`,
 		Args: cobra.ExactArgs(1),

@@ -26,25 +26,28 @@ const (
 	scoresObserverPullPeriod    = 2 * time.Second
 	scoresBackgroundPollPeriod  = 3 * time.Second
 	scoresBackgroundPollTimeout = 4 * time.Second
+	scoresBaselineSeedBudget    = 2 * time.Second
 	// ScoresSocketBudget is the capture socket response limit for one SCORES request.
 	ScoresSocketBudget = 15 * time.Second
 )
 
 // ScoresBinding holds the Aviator session score log for one worker run.
-// session is every multiplier recorded since Aviator ready. lastVisible is the
-// latest on-screen strip used as merge input. A new ScoresBinding starts empty
-// (no carry-over across instance runs).
+// session is every multiplier recorded since initial iframe load baseline.
+// lastVisible is the latest on-screen strip used as merge input. A new
+// ScoresBinding starts empty (no carry-over across instance runs).
 type ScoresBinding struct {
-	mu             sync.Mutex
-	refreshMu      sync.Mutex
-	session        []string
-	lastVisible    []string
-	pendingVisible []string
-	latest         []string
-	hasSnapshot    bool
-	installed      bool
-	gameCtx        map[target.ID]context.Context
-	knownTargets   map[target.ID]string
+	mu              sync.Mutex
+	refreshMu       sync.Mutex
+	session         []string
+	lastVisible     []string
+	pendingVisible  []string
+	latest          []string
+	hasSnapshot     bool
+	baselineReady   bool
+	sawEmptyInitial bool
+	installed       bool
+	gameCtx         map[target.ID]context.Context
+	knownTargets    map[target.ID]string
 }
 
 // Apply stores a valid v1 visible-strip snapshot by merging it into the session log.
@@ -86,7 +89,7 @@ func (b *ScoresBinding) storeSnapshot(payload string) bool {
 }
 
 // BeginSessionRecording drops multipliers observed before Aviator ready.
-// Call it immediately before registry entry becomes ready.
+// Call it immediately before seeding the initial baseline and setting entry=ready.
 func (b *ScoresBinding) BeginSessionRecording() {
 	if b == nil {
 		return
@@ -97,10 +100,13 @@ func (b *ScoresBinding) BeginSessionRecording() {
 	b.pendingVisible = nil
 	b.latest = nil
 	b.hasSnapshot = false
+	b.baselineReady = false
+	b.sawEmptyInitial = false
 	b.mu.Unlock()
 }
 
-// mergeVisibleIntoSession appends new multipliers seen since the last visible strip.
+// mergeVisibleIntoSession establishes the initial iframe history baseline on first
+// observation, then appends only live multipliers seen since the last visible strip.
 // An empty visible strip does not clear the session.
 func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	if b == nil {
@@ -109,6 +115,27 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	cp := compactScores(visible)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if !b.baselineReady {
+		if len(cp) == 0 {
+			b.sawEmptyInitial = true
+			b.latest = nil
+			b.hasSnapshot = true
+			return
+		}
+		if b.sawEmptyInitial && len(cp) == 1 {
+			b.session = append(b.session, cp...)
+			b.lastVisible = cp
+			b.baselineReady = true
+			b.latest = append([]string(nil), b.session...)
+			b.hasSnapshot = true
+			return
+		}
+		b.lastVisible = cp
+		b.baselineReady = true
+		b.latest = nil
+		b.hasSnapshot = true
+		return
+	}
 	if len(cp) == 0 {
 		b.latest = append([]string(nil), b.session...)
 		b.hasSnapshot = true
@@ -136,13 +163,10 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 
 	var toAppend []string
 	tracked := false
-	if len(b.session) == 0 {
-		toAppend = cp
-		tracked = true
-	} else if delta, ok := visibleDelta(b.lastVisible, cp); ok {
+	if delta, ok := visibleDelta(b.lastVisible, cp); ok {
 		toAppend = delta
 		tracked = true
-	} else if len(cp) == 1 && cp[0] != b.session[len(b.session)-1] {
+	} else if len(cp) == 1 && (len(b.session) == 0 || cp[0] != b.session[len(b.session)-1]) {
 		toAppend = cp
 		tracked = true
 	} else if len(b.pendingVisible) > 0 {
@@ -160,7 +184,6 @@ func (b *ScoresBinding) mergeVisibleIntoSession(visible []string) {
 	} else {
 		b.pendingVisible = cp
 	}
-	toAppend = trimAlreadyRecorded(b.session, toAppend)
 	if len(toAppend) > 0 {
 		b.session = append(b.session, toAppend...)
 	}
@@ -392,30 +415,6 @@ func pickScoreWindow(prev []string, cands [][]string) []string {
 		}
 	}
 	return longestScores(cands)
-}
-
-func sessionEndsWith(session, seq []string) bool {
-	if len(seq) == 0 || len(session) < len(seq) {
-		return false
-	}
-	return slices.Equal(session[len(session)-len(seq):], seq)
-}
-
-// trimAlreadyRecorded drops a prefix of seq already present at the end of session.
-func trimAlreadyRecorded(session, seq []string) []string {
-	if len(seq) == 0 {
-		return nil
-	}
-	max := len(seq)
-	if len(session) < max {
-		max = len(session)
-	}
-	for k := max; k > 0; k-- {
-		if sessionEndsWith(session, seq[:k]) {
-			return append([]string(nil), seq[k:]...)
-		}
-	}
-	return append([]string(nil), seq...)
 }
 
 // SnapshotJSON returns the session log as {"scores":[...]} or an error when
@@ -696,7 +695,7 @@ func (b *ScoresBinding) tryRefresh(ctx context.Context) bool {
 }
 
 func (b *ScoresBinding) refreshLocked(ctx context.Context) bool {
-	if visible, ok := b.pullPreferredVisible(ctx); ok && len(visible) > 0 {
+	if visible, ok := b.pullPreferredVisible(ctx); ok {
 		b.mergeVisibleIntoSession(visible)
 		return true
 	}
@@ -726,14 +725,19 @@ func (b *ScoresBinding) pollScores(ctx context.Context) {
 // not changed loses to a frame read that contains new pills.
 func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, bool) {
 	var cands [][]string
+	sawEmptyBlock := false
 	tctx, tcancel := context.WithTimeout(ctx, scoresTargetsProbe)
 	infos, err := chromedp.Targets(tctx)
 	tcancel()
 	if err == nil {
 		infos = b.mergeScoreTargets(infos)
 		if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
-			if visible, ok := b.pullVisibleEphemeral(ctx, info.TargetID); ok && len(visible) > 0 {
-				cands = append(cands, visible)
+			if visible, ok := b.pullVisibleEphemeral(ctx, info.TargetID); ok {
+				if len(visible) > 0 {
+					cands = append(cands, visible)
+				} else {
+					sawEmptyBlock = true
+				}
 			}
 		}
 	}
@@ -743,8 +747,12 @@ func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, boo
 	if ferr == nil {
 		if fr := pickPreferredGameFrame(frames, autocashoutGameFrameURL); fr != nil {
 			if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
-				if visible, ok := b.pullVisibleEphemeral(ctx, id); ok && len(visible) > 0 {
-					cands = append(cands, visible)
+				if visible, ok := b.pullVisibleEphemeral(ctx, id); ok {
+					if len(visible) > 0 {
+						cands = append(cands, visible)
+					} else {
+						sawEmptyBlock = true
+					}
 				}
 			}
 			probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
@@ -753,17 +761,31 @@ func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, boo
 			})
 			cancel()
 			if evalErr == nil {
-				if visible, ok := parseVisibleJSON(raw); ok && len(visible) > 0 {
-					cands = append(cands, visible)
+				if visible, ok := parseVisibleJSON(raw); ok {
+					if len(visible) > 0 {
+						cands = append(cands, visible)
+					} else {
+						sawEmptyBlock = true
+					}
 				}
 			}
 		}
 	}
-	if v, ok := b.pullVisible(ctx); ok && len(v) > 0 {
-		cands = append(cands, v)
+	if v, ok := b.pullVisible(ctx); ok {
+		if len(v) > 0 {
+			cands = append(cands, v)
+		} else {
+			sawEmptyBlock = true
+		}
 	}
 	chosen := pickScoreWindow(b.lastVisibleSnapshot(), cands)
-	return chosen, len(chosen) > 0
+	if len(chosen) > 0 {
+		return chosen, true
+	}
+	if sawEmptyBlock {
+		return []string{}, true
+	}
+	return nil, false
 }
 
 // pullVisibleEphemeral evaluates on a fresh target session. The observer's
