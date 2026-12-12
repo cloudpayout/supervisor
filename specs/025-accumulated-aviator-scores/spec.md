@@ -6,7 +6,7 @@
 
 **Created**: 2026-12-04
 
-**Status**: Implemented (merge semantics amended 2026-12-04 after live validation)
+**Status**: Implemented (amended 2026-12-04 for merge semantics; amended 2026-12-11 for OOPIF background polling and gap resync)
 
 **Input**: User description: "`game scores <instance-id>` should print all scores the Aviator has reached up to that moment, even if the game's history doesn't show them anymore, this spec is related to specs/023-historical-scores-for-aviator" (slug: `historical-scores-for-aviator-2`)
 
@@ -80,8 +80,9 @@ Operators reading help must understand that `game scores` returns session accumu
 - **FR-004**: Recording MUST begin no earlier than **Aviator ready** and MUST end when the instance stops or the worker exits; multipliers from before **Aviator ready** on this run MUST NOT appear in output.
 - **FR-005**: Accumulation MUST be scoped to the current supervised instance run only; restarting the instance or starting a new instance ID MUST NOT carry forward multipliers from a prior run in `game scores` output.
 - **FR-006**: Each completed round MUST contribute at most one line on stdout; duplicate lines for the same round MUST NOT appear because of strip re-renders, full-window republish, overlapping CDP reads, or observer/`Refresh` double-ingest.
-- **FR-013**: The worker MUST merge each new visible strip against the **previous visible strip** (`lastVisible`) by keeping the longest in-order core of that strip that still appears in the new one, and appending only the pills outside that core, per [contracts/aviator-scores-session.md](./contracts/aviator-scores-session.md). It MUST NOT append the entire new array when core alignment fails, including when suffix overlap with the session log is zero.
+- **FR-013**: The worker MUST merge each new visible strip against the **previous visible strip** (`lastVisible`) by keeping the longest in-order core of that strip that still appears in the new one, and appending only the pills outside that core, per [contracts/aviator-scores-session.md](./contracts/aviator-scores-session.md). It MUST NOT append the entire new array when core alignment fails, including when suffix overlap with the session log is zero. If `lastVisible` falls completely behind the live strip after a gap, the worker MUST recover only after a second read confirms the new window is actively advancing, appending only the confirmed delta and resyncing `lastVisible` without letting a frozen stale strip poison it.
 - **FR-014**: On each `Refresh`, the worker MUST read `.payouts-block` only from the aviator-next game document (and the loopback stand-in frame), using the same target and frame choice as auto-cashout. It MUST choose the candidate that adds pills over an unchanged copy of `lastVisible`, and MUST NOT accept the first non-empty read from a loader or other Spribe host. Reads use a fresh target session; the observer’s long-lived session is only for `bindingCalled`.
+- **FR-015**: After **Aviator ready**, the worker MUST continuously poll the game document in the background for the lifetime of the worker so rounds are recorded even on OOPIF frames where `MutationObserver` / `Runtime.addBinding` cannot attach and the operator is not actively running `game scores`. Background polls MUST be serialized against operator `Refresh` calls without blocking `game scores`.
 - **FR-007**: **FR-002 through FR-006** apply in addition to **023** output formatting rules (trimmed lines, UI-faithful multiplier text, errors on stderr only on success path).
 - **FR-008**: Refusal cases, usage errors, and not-ready failures MUST remain aligned with **023** (**FR-007**, **FR-007a**, **FR-007b** in **023**).
 - **FR-009**: A successful `game scores` MUST NOT stop, restart, or navigate the instance away from the Aviator play surface (**023** **FR-008** unchanged).

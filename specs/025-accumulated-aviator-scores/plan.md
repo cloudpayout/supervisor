@@ -113,9 +113,9 @@ On each ingest, compare **previous visible strip** `P` (`lastVisible`, empty on 
 2. If `V` equals `P`, no append.
 3. Take the longest contiguous core of `P` that still occurs in order inside `V` after dropping a head and/or a tail. Append only the pills in `V` outside that match. A core shorter than one third of a long `P`, with more than two extras, is ignored.
 4. Never append all of `V` when no core matches.
-5. Update `P` only when alignment matched or this was the first snapshot.
+5. Update `P` only when alignment matched or this was the first snapshot. If `P` falls completely behind after a gap, resync `P` only once a second read confirms the new window is advancing (non-empty delta against the pending candidate), appending only that delta.
 
-**Implementation note (live bugfix)**: naive `A[len(A)-k:] == V[:k]` with `k=0` in Go implies `V[0:]`, i.e. the **full** strip—this caused repeated ~30-line blocks; **FR-013** forbids that. Stopping after a four-pill slide left the session stuck on the first window.
+**Implementation note (live bugfix)**: naive `A[len(A)-k:] == V[:k]` with `k=0` in Go implies `V[0:]`, i.e. the **full** strip—this caused repeated ~30-line blocks; **FR-013** forbids that. Stopping after a four-pill slide left the session stuck on the first window. Exiting `InstallAviatorScoresObserver` after the first snapshot without a background poller also let OOPIF sessions fall behind when idle (**FR-015**); `pollScores` now refreshes every 3s via non-blocking `refreshMu.TryLock()`.
 
 ### Refresh candidate selection
 
