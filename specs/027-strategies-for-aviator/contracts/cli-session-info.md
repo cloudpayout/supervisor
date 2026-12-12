@@ -1,11 +1,11 @@
-# CLI Contract: session info (025 amendment)
+# CLI Contract: session info (027 amendment)
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Amends**: [019 session info](../../019-session-data/contracts/cli.md)
 
 ## Delta
 
-| Line | Before (024) | After (025) |
+| Line | Before (024) | After (027) |
 |------|----------------|-------------|
 | `strategy` | Always `null` | Registry `strategy` for strategy-backed `onewin` runs; else `null` |
 

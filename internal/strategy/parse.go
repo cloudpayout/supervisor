@@ -17,7 +17,7 @@ const (
 	newestTol = 0.011
 )
 
-// Program is a v1 bundled strategy (specs/025-strategies-for-aviator).
+// Program is a v1 bundled strategy (specs/027-strategies-for-aviator).
 // Each Block ends at a bet line. Conditions in a block are AND-ed.
 type Program struct {
 	Name   string

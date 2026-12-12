@@ -1,4 +1,4 @@
-# Research: Aviator Wait-and-Bet Strategies (025)
+# Research: Aviator Wait-and-Bet Strategies (027)
 
 **Date**: 2026-12-03
 
@@ -36,7 +36,7 @@
 
 ## R4 — Worker lifecycle placement
 
-**Decision**: After existing block `SetAutoCashout → entry=ready → scores observer`, start **strategy runner** goroutine when `data.strategy` is set (always for `onewin` after 025). Runner:
+**Decision**: After existing block `SetAutoCashout → entry=ready → scores observer`, start **strategy runner** goroutine when `data.strategy` is set (always for `onewin` after 027). Runner:
 
 1. Blocks until scores cache has at least one snapshot mechanism ready (reuse `ScoresBinding` latest slice).
 2. On **new** trailing multiplier (compare length or last element), evaluate DSL state machine (wait counters + conditions).
@@ -83,13 +83,13 @@
 
 **Alternatives considered**: Static history only — insufficient for wait-N-rounds.
 
-## R10 — History order for DSL (2026-12-04)
+## R10 — History order for DSL (2026-12-04, aligned with 025)
 
-**Decision**: Normalize every scores snapshot to **oldest→newest** before `when` / `bet` evaluation (`HistoryMultipliers` reverses when needed). Live Aviator often prepends new `.payout` nodes on the left, so raw DOM order is newest-first while **023** and the DSL use oldest→newest.
+**Decision**: `RunStrategy` consumes `ScoresBinding.SnapshotJSON()` (the **025** accumulated session score log) via `strategy.ParseMultipliers` without reversing, because `mergeVisibleIntoSession` appends newly observed rounds to the end of `b.session` (**oldest→newest**) and retains rounds that have rolled off the visible `.payouts-block` strip.
 
-**Rationale**: Operator-visible “three blues on the left” for `when last 3 below 2.00` must match the three **most recent** completed rounds, not the oldest three entries in the raw array.
+**Rationale**: Reversing `b.session` would invert accumulated history and break `newest` / `last k` once new rounds are appended; using `b.session` directly also gives strategies full session history even when the UI strip is capped.
 
-**Alternatives considered**: Change DSL to read from the left of the strip only—rejected (breaks **023** alignment and stand-in tests).
+**Alternatives considered**: Reverse `b.session` in `HistoryMultipliers` — rejected once **025** accumulated session order replaced raw **023** DOM snapshots in `SnapshotJSON`.
 
 ## R9 — Concurrency with capture socket
 
@@ -109,7 +109,7 @@
 
 ## R11 — Session `data` amendment vs 024
 
-**Decision**: `data` allows exactly `auto_cashout` and `strategy` for `onewin`. Both required. Update 024 contract docs via 025 amendment files only (do not rewrite 024 spec body in this pass).
+**Decision**: `data` allows exactly `auto_cashout` and `strategy` for `onewin`. Both required. Update 024 contract docs via 027 amendment files only (do not rewrite 024 spec body in this pass).
 
 **Rationale**: User mandate mandatory `data.strategy`.
 

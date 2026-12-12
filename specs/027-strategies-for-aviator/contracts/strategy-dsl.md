@@ -1,6 +1,6 @@
 # Contract: Bundled strategy DSL (v1)
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Location**: `strategies/<name>.strategy` (repository root)
 
 ## Lexical
@@ -13,7 +13,7 @@
 
 A file is a **sequence of blocks**. Each block is the lines after the previous `bet` (or from file start) up to and including the next `bet`. Evaluation runs on each **new completed round** (scores history length increases).
 
-**History order**: Rules use multipliers in **oldest→newest** order (same as **023**). The worker normalizes scores snapshots before evaluation (live DOM often lists newest-first).
+**History order**: Rules use multipliers in **oldest→newest** order from the **025** accumulated session score log (`ScoresBinding.SnapshotJSON`, which retains all session rounds even after older pills leave `.payouts-block`).
 
 | Statement | Syntax | Semantics |
 |-----------|--------|-----------|

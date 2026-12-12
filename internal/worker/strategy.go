@@ -17,7 +17,7 @@ const strategyPoll = 400 * time.Millisecond
 func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string)) {
 	debug := os.Getenv("SUPERVISOR_STRATEGY_DEBUG") == "1"
 	var cur strategy.Cursor
-	var lastLen = -1
+	var lastLen int
 	ticker := time.NewTicker(strategyPoll)
 	defer ticker.Stop()
 	for {
@@ -37,9 +37,10 @@ func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64,
 		if err := json.Unmarshal(raw, &msg); err != nil {
 			continue
 		}
-		if len(msg.Scores) == lastLen {
+		if len(msg.Scores) <= lastLen {
 			continue
 		}
+		prevLen := lastLen
 		lastLen = len(msg.Scores)
 		if debug {
 			fmt.Fprintf(os.Stderr, "strategy scores=%v\n", msg.Scores)
@@ -52,8 +53,12 @@ func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64,
 		if cur.Block >= len(prog.Blocks) {
 			continue
 		}
-		cur.Rounds++
-		values := strategy.HistoryMultipliers(msg.Scores)
+		if prevLen == 0 {
+			cur.Rounds++
+		} else {
+			cur.Rounds += len(msg.Scores) - prevLen
+		}
+		values := strategy.ParseMultipliers(msg.Scores)
 		if !prog.Fire(&cur, values) {
 			continue
 		}

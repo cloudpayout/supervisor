@@ -1,6 +1,6 @@
-# Quickstart: Aviator strategies (025)
+# Quickstart: Aviator strategies (027)
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Prerequisites**: Headless shell per [013 quickstart](../../013-optimizing-browsers/quickstart.md); 007/024 stand-in path.
 
 ## Artifacts

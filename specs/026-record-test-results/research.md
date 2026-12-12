@@ -52,7 +52,7 @@ Decisions for one visible result. The spec removes any hold on the merge and any
 
 ## 7. What the job is allowed to touch
 
-**Decision**: `permissions: contents: read` only. No secrets. No `pull_request_target`. The workflow file begins with a comment that cites `specs/003-record-test-results/spec.md`.
+**Decision**: `permissions: contents: read` only. No secrets. No `pull_request_target`. The workflow file begins with a comment that cites `specs/026-record-test-results/spec.md`.
 
 **Rationale**: A fork pull request must not be able to change this repository or read secrets. The constitution says code that lands must cite the spec, and secrets must not be committed. `pull_request` runs the workflow from the pull request with the read-only token. `pull_request_target` would run a privileged workflow and is not used.
 

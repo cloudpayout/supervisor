@@ -1,10 +1,10 @@
 ---
-description: "Task list for Aviator Wait-and-Bet Strategies (025)"
+description: "Task list for Aviator Wait-and-Bet Strategies (027)"
 ---
 
 # Tasks: Aviator Wait-and-Bet Strategies
 
-**Input**: Design documents from `specs/025-strategies-for-aviator/`
+**Input**: Design documents from `specs/027-strategies-for-aviator/`
 
 **Prerequisites**: [plan.md](./plan.md), [spec.md](./spec.md), [research.md](./research.md), [data-model.md](./data-model.md), [contracts/](./contracts/), [quickstart.md](./quickstart.md)
 
@@ -27,7 +27,7 @@ Go module at repo root: `internal/strategy/`, `internal/session/`, `internal/wor
 
 **Purpose**: Lock contracts before code changes
 
-- [X] T001 Review `specs/025-strategies-for-aviator/contracts/session-file.md`, `strategy-dsl.md`, `aviator-place-bet.md`, `cli-session-info.md`, `research.md`, and `plan.md`: `onewin` sessions require `data.auto_cashout` **and** `data.strategy` (`[a-z]+`); bundled file `strategies/<name>.strategy` (≤ **8 KiB**); DSL caps `wait rounds` **1–100**, `last k` **1–20**; runner after `entry=ready`; **PlaceBet** budget **8s**; hard stop on drift/missed bet; registry `strategy` for `session info`
+- [X] T001 Review `specs/027-strategies-for-aviator/contracts/session-file.md`, `strategy-dsl.md`, `aviator-place-bet.md`, `cli-session-info.md`, `research.md`, and `plan.md`: `onewin` sessions require `data.auto_cashout` **and** `data.strategy` (`[a-z]+`); bundled file `strategies/<name>.strategy` (≤ **8 KiB**); DSL caps `wait rounds` **1–100**, `last k` **1–20**; runner after `entry=ready`; **PlaceBet** budget **8s**; hard stop on drift/missed bet; registry `strategy` for `session info`
 
 ---
 
@@ -136,8 +136,8 @@ Go module at repo root: `internal/strategy/`, `internal/session/`, `internal/wor
 **Purpose**: Docs, default suite, debug
 
 - [X] T027 [P] Add optional `SUPERVISOR_STRATEGY_DEBUG=1` notice lines in `internal/worker/strategy.go` (no secrets)
-- [X] T028 Run `go test ./...` per `specs/025-strategies-for-aviator/quickstart.md` and fix regressions on all `onewin` tests needing `data.strategy`
-- [X] T029 [P] Cross-link `specs/025-strategies-for-aviator` from `strategies/README.md` and mention operator responsibility (FR-017)
+- [X] T028 Run `go test ./...` per `specs/027-strategies-for-aviator/quickstart.md` and fix regressions on all `onewin` tests needing `data.strategy`
+- [X] T029 [P] Cross-link `specs/027-strategies-for-aviator` from `strategies/README.md` and mention operator responsibility (FR-017)
 - [X] T030 Update `.grok/skills/aviator-oopif/SKILL.md` one paragraph: place-bet + strategy runner (docs-only)
 
 ---

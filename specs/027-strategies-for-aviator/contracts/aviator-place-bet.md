@@ -1,6 +1,6 @@
 # Contract: Aviator place-bet script
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Source (planned)**: `internal/worker/scripts/place-bet.js`  
 **Amends**: [024 aviator-autocashout](../../024-cashout-for-aviator/contracts/aviator-autocashout.md) (sibling script; same frame policy)
 

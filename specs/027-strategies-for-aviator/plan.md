@@ -1,8 +1,8 @@
 # Implementation Plan: Aviator Wait-and-Bet Strategies
 
-**Branch**: `025-strategies-for-aviator` | **Feature directory**: `specs/025-strategies-for-aviator` | **Date**: 2026-12-03 | **Spec**: [spec.md](./spec.md)
+**Branch**: `027-strategies-for-aviator` | **Feature directory**: `specs/027-strategies-for-aviator` | **Date**: 2026-12-03 | **Spec**: [spec.md](./spec.md)
 
-**Input**: Feature specification from `specs/025-strategies-for-aviator/spec.md` (assessment slug `strategies-for-crash-games`).
+**Input**: Feature specification from `specs/027-strategies-for-aviator/spec.md` (assessment slug `strategies-for-crash-games`).
 
 ## Summary
 
@@ -34,7 +34,7 @@ Mandatory `data.strategy` on every `onewin` session (with `data.auto_cashout`). 
 
 | Principle | Status | Notes |
 |-----------|--------|-------|
-| I. Spec Before Implementation | Pass | `025-strategies-for-aviator` |
+| I. Spec Before Implementation | Pass | `027-strategies-for-aviator` |
 | II. CLI as the Operator Interface | Pass | Still `start` / `session info` / `stop`; no new commands |
 | III. Multiple Browser Instances | Pass | Per-instance runner goroutine |
 | IV. Supervisor Owns the Run | Pass* | *In-round runner is worker-lifecycle automation (see Complexity) |
@@ -51,7 +51,7 @@ Mandatory `data.strategy` on every `onewin` session (with `data.auto_cashout`). 
 ### Documentation (this feature)
 
 ```text
-specs/025-strategies-for-aviator/
+specs/027-strategies-for-aviator/
 ├── plan.md
 ├── spec.md
 ├── research.md

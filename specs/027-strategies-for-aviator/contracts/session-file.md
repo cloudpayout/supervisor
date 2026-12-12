@@ -1,6 +1,6 @@
-# Contract: Session file (025 amendment)
+# Contract: Session file (027 amendment)
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Amends**: [024 session file](../../024-cashout-for-aviator/contracts/session-file.md)
 
 Applies when `casino` is `onewin`.
@@ -32,6 +32,6 @@ Applies when `casino` is `onewin`.
 | Other keys under `data` | Parse error |
 | Top-level | Unchanged from 007 except `data` shape |
 
-**Breaking change**: Valid 024 `onewin` sessions without `data.strategy` **fail parse** after 025.
+**Breaking change**: Valid 024 `onewin` sessions without `data.strategy` **fail parse** after 027.
 
 Example `secret` must not be committed.

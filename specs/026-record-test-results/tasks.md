@@ -4,7 +4,7 @@ description: "Task list for one visible default-checks result on each change"
 
 # Tasks: Record One Test Result on Each Change
 
-**Input**: Design documents from `specs/003-record-test-results/`
+**Input**: Design documents from `specs/026-record-test-results/`
 
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/, quickstart.md
 
@@ -26,7 +26,7 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 
 **Purpose**: Create the workflow directory the plan calls for
 
-- [x] T001 Create the directory `.github/workflows/` at the repository root per `specs/003-record-test-results/plan.md`. Do not add packages under `cmd/` or `internal/`
+- [x] T001 Create the directory `.github/workflows/` at the repository root per `specs/026-record-test-results/plan.md`. Do not add packages under `cmd/` or `internal/`
 
 ---
 
@@ -36,7 +36,7 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [x] T002 Create `.github/workflows/default-checks.yml` with workflow name `Default checks`, job id `default-checks`, and `runs-on: ubuntu-latest`. Begin the file with a comment that cites `specs/003-record-test-results/spec.md`. Trigger on `push` and `pull_request` with no `branches` filter and no `paths` filter. Set `permissions: contents: read` and leave every other permission unset. Do not reference secrets and do not use `pull_request_target`. Cancel an in-progress run when a newer commit arrives on the same ref. Constraints from `specs/003-record-test-results/data-model.md`: "The single execution uses this checkout. A newer commit on the ref cancels an in-progress result for the older commit." and "No secret, credential, or write permission is part of the result."
+- [x] T002 Create `.github/workflows/default-checks.yml` with workflow name `Default checks`, job id `default-checks`, and `runs-on: ubuntu-latest`. Begin the file with a comment that cites `specs/026-record-test-results/spec.md`. Trigger on `push` and `pull_request` with no `branches` filter and no `paths` filter. Set `permissions: contents: read` and leave every other permission unset. Do not reference secrets and do not use `pull_request_target`. Cancel an in-progress run when a newer commit arrives on the same ref. Constraints from `specs/026-record-test-results/data-model.md`: "The single execution uses this checkout. A newer commit on the ref cancels an in-progress result for the older commit." and "No secret, credential, or write permission is part of the result."
 
 **Checkpoint**: The job exists, is read-only, cites the spec, and will run for every push and pull request. It does not install Go or run tests yet
 
@@ -50,9 +50,9 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 
 ### Implementation for User Story 1
 
-- [x] T003 [US1] In `.github/workflows/default-checks.yml`, check out the revision that triggered the job with `actions/checkout`. Constraint from `specs/003-record-test-results/data-model.md`: "The single execution uses this checkout. A newer commit on the ref cancels an in-progress result for the older commit."
+- [x] T003 [US1] In `.github/workflows/default-checks.yml`, check out the revision that triggered the job with `actions/checkout`. Constraint from `specs/026-record-test-results/data-model.md`: "The single execution uses this checkout. A newer commit on the ref cancels an in-progress result for the older commit."
 - [x] T004 [US1] In `.github/workflows/default-checks.yml`, install Go with `actions/setup-go` and `go-version-file: go.mod` so `go` stays on `PATH` for the whole job, including the `go build` the integration harness runs. `go.mod` declares `go 1.27.1`
-- [x] T005 [US1] In `.github/workflows/default-checks.yml`, run `go test -json ./...` once with no `-tags`. Do not pass `-tags=slow` and do not add a second test step. The job conclusion is the recorded pass or fail. Constraints from `specs/003-record-test-results/data-model.md`: "`passed` or `failed`. There is no second execution." "Every push and every pull request gets a result, including forks and branches other than the default branch." "Execution count is 0 (`did_not_run`) or 1. A second execution is invalid."
+- [x] T005 [US1] In `.github/workflows/default-checks.yml`, run `go test -json ./...` once with no `-tags`. Do not pass `-tags=slow` and do not add a second test step. The job conclusion is the recorded pass or fail. Constraints from `specs/026-record-test-results/data-model.md`: "`passed` or `failed`. There is no second execution." "Every push and every pull request gets a result, including forks and branches other than the default branch." "Execution count is 0 (`did_not_run`) or 1. A second execution is invalid."
 
 **Checkpoint**: User Story 1 is done when a push and a fork pull request each show one run of job `default-checks`. A skip may still exit 0; User Story 2 closes that gap
 
@@ -67,7 +67,7 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 ### Implementation for User Story 2
 
 - [x] T006 [US2] In `.github/workflows/default-checks.yml`, before the test step, install a real browser executable on `PATH` under one of these names: `google-chrome`, `google-chrome-stable`, `chromium`, `chromium-browser`, or `chrome`. Do not use an Ubuntu snap stub. Do not edit `internal/browser/chromedp.go`
-- [x] T007 [US2] In `.github/workflows/default-checks.yml`, fail the single execution when the `go test -json` output contains `"Action":"skip"`. The four browser checks are `TestParallelStartRegistry`, `TestStartStatusStop`, `TestStartRegistersAndReachesRunning`, and `TestStatusReflectsConcurrentChanges`. Constraints from `specs/003-record-test-results/data-model.md`: "Each is `passed`, `failed`, `skipped`, or `not_run`." "`successful` requires that one execution `passed` and all four browser checks `passed` or `failed` (not `skipped`, not `not_run`)."
+- [x] T007 [US2] In `.github/workflows/default-checks.yml`, fail the single execution when the `go test -json` output contains `"Action":"skip"`. The four browser checks are `TestParallelStartRegistry`, `TestStartStatusStop`, `TestStartRegistersAndReachesRunning`, and `TestStatusReflectsConcurrentChanges`. Constraints from `specs/026-record-test-results/data-model.md`: "Each is `passed`, `failed`, `skipped`, or `not_run`." "`successful` requires that one execution `passed` and all four browser checks `passed` or `failed` (not `skipped`, not `not_run`)."
 
 **Checkpoint**: User Story 2 is done when a green job means one passing execution and zero skips, and a skip fails the job
 
@@ -81,8 +81,8 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 
 ### Implementation for User Story 3
 
-- [x] T008 [US3] In `.github/workflows/default-checks.yml`, leave the job as a visible result only. Do not add an environment protection rule, a deployment gate, or any other setting in that file that would hold a pull request. A failed or skipped test still fails the job so the author can read it. Constraints from `specs/003-record-test-results/data-model.md`: "Always no. A code owner who can already merge may merge while Overall is `successful`, `not_successful`, or `did_not_run`, including when the pull request changes the check." "The result includes no required status check and no required approval."
-- [x] T009 [P] [US3] Do not create `.github/CODEOWNERS`, and do not add a ruleset that requires job `default-checks` or a review of `.github/workflows/default-checks.yml`. The only file this feature adds under `.github/` is `.github/workflows/default-checks.yml`. Constraint from `specs/003-record-test-results/data-model.md`: "This result has no review field. A change to the check does not create a pending approval."
+- [x] T008 [US3] In `.github/workflows/default-checks.yml`, leave the job as a visible result only. Do not add an environment protection rule, a deployment gate, or any other setting in that file that would hold a pull request. A failed or skipped test still fails the job so the author can read it. Constraints from `specs/026-record-test-results/data-model.md`: "Always no. A code owner who can already merge may merge while Overall is `successful`, `not_successful`, or `did_not_run`, including when the pull request changes the check." "The result includes no required status check and no required approval."
+- [x] T009 [P] [US3] Do not create `.github/CODEOWNERS`, and do not add a ruleset that requires job `default-checks` or a review of `.github/workflows/default-checks.yml`. The only file this feature adds under `.github/` is `.github/workflows/default-checks.yml`. Constraint from `specs/026-record-test-results/data-model.md`: "This result has no review field. A change to the check does not create a pending approval."
 
 **Checkpoint**: User Story 3 is done when a code owner can merge a failed, skipped, unfinished, or rewritten check, and the result stays visible on the change
 
@@ -92,9 +92,9 @@ One workflow file at `.github/workflows/default-checks.yml`. Do not add `.github
 
 **Purpose**: Confirm the contract and stop if the suite cannot run without a product change
 
-- [x] T010 Review `.github/workflows/default-checks.yml` and confirm the opening comment cites `specs/003-record-test-results/spec.md`, `pull_request_target` is absent, the only permission is `contents: read`, no secret name appears, the file contains one `go test -json ./...` step, and the file does not declare a required status check
-- [x] T011 Run scenarios A through F in `specs/003-record-test-results/quickstart.md` against `.github/workflows/default-checks.yml`. Confirm `.github/CODEOWNERS` was not added by this feature
-- [x] T012 If a run of `.github/workflows/default-checks.yml` records `"Action":"skip"` for `TestParallelStartRegistry`, `TestStartStatusStop`, `TestStartRegistersAndReachesRunning`, or `TestStatusReflectsConcurrentChanges`, edit only that test file under `tests/` so the check runs. If the only remaining fix would change what an operator does with start, status, or stop, stop without editing `internal/` or `cmd/`, without adding `NoSandbox`, and without adding a second test execution. Follow the Stop section of `specs/003-record-test-results/quickstart.md`
+- [x] T010 Review `.github/workflows/default-checks.yml` and confirm the opening comment cites `specs/026-record-test-results/spec.md`, `pull_request_target` is absent, the only permission is `contents: read`, no secret name appears, the file contains one `go test -json ./...` step, and the file does not declare a required status check
+- [x] T011 Run scenarios A through F in `specs/026-record-test-results/quickstart.md` against `.github/workflows/default-checks.yml`. Confirm `.github/CODEOWNERS` was not added by this feature
+- [x] T012 If a run of `.github/workflows/default-checks.yml` records `"Action":"skip"` for `TestParallelStartRegistry`, `TestStartStatusStop`, `TestStartRegistersAndReachesRunning`, or `TestStatusReflectsConcurrentChanges`, edit only that test file under `tests/` so the check runs. If the only remaining fix would change what an operator does with start, status, or stop, stop without editing `internal/` or `cmd/`, without adding `NoSandbox`, and without adding a second test execution. Follow the Stop section of `specs/026-record-test-results/quickstart.md`
 
 ---
 
@@ -173,7 +173,7 @@ Task: "T009 Do not create .github/CODEOWNERS or a required check for job default
 ## Notes
 
 - [P] tasks use different files and do not wait on an unfinished edit of the same file
-- [US1], [US2], and [US3] map to the stories in `specs/003-record-test-results/spec.md`
+- [US1], [US2], and [US3] map to the stories in `specs/026-record-test-results/spec.md`
 - User Story 1 is independently shippable. User Story 2 is the point where a skip stops counting as success
 - Do not add a second `go test` step. The data model says a second execution is invalid
 - Do not add a required status check or `.github/CODEOWNERS`. The data model says the result includes no required status check and no required approval

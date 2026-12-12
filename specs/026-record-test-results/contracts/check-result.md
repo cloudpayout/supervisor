@@ -1,6 +1,6 @@
 # Contract: Default checks result
 
-**Feature**: `specs/003-record-test-results`  
+**Feature**: `specs/026-record-test-results`  
 **Workflow name**: `Default checks`  
 **Job id**: `default-checks`  
 **Workflow file**: `.github/workflows/default-checks.yml`
@@ -27,7 +27,7 @@ A new commit on the same ref cancels the in-progress job for that ref. The repla
 
 A fork pull request cannot push to this repository and cannot read secrets. The job must not request a write token. The job itself is the result the author reads.
 
-The workflow file begins with a comment that cites `specs/003-record-test-results/spec.md`.
+The workflow file begins with a comment that cites `specs/026-record-test-results/spec.md`.
 
 ## What the job does
 

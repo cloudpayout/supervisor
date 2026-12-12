@@ -1,6 +1,6 @@
-# Data Model: Aviator Wait-and-Bet Strategies (025)
+# Data Model: Aviator Wait-and-Bet Strategies (027)
 
-**Feature**: `specs/025-strategies-for-aviator`  
+**Feature**: `specs/027-strategies-for-aviator`  
 **Amends**: [024 data-model](../../024-cashout-for-aviator/data-model.md), [019 data-model](../../019-session-data/data-model.md)
 
 ## Session file (`onewin` only)
@@ -11,7 +11,7 @@
 | `data.auto_cashout` | number | yes | Unchanged (024) |
 | `data.strategy` | string | **yes** | Non-empty; lowercase `a-z` only; must match `strategies/<name>.strategy` |
 
-**`data` object (v1 after 025)**
+**`data` object (v1 after 027)**
 
 | Key | Allowed |
 |-----|---------|

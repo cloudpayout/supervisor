@@ -2,7 +2,7 @@
 
 **Feature Branch**: `feature/strategies` (operator branch name may differ)
 
-**Feature Directory**: `specs/025-strategies-for-aviator`
+**Feature Directory**: `specs/027-strategies-for-aviator`
 
 **Created**: 2026-12-03
 
@@ -27,7 +27,7 @@ This feature **adds** in-round **bet placement timing** for `onewin` / `aviator`
 
 ### Session 2026-12-04 (implementation alignment)
 
-- Q: How is **newest** / **last k** defined when the strip adds rounds on the left? → A: Strategy evaluation uses the same multiplier **values** as **023** scores reads, normalized to **oldest→newest** before any `when` line runs. On live Aviator the DOM order is often **newest-first**; the worker reverses that slice so **newest** is the last element and **last k** means the **k** most recently completed rounds (trailing *k* after normalization). Stand-in history that is already oldest→newest remains correct after normalization.
+- Q: How is **newest** / **last k** defined when the strip rolls or adds rounds on the left? → A: Strategy evaluation reads the **025** accumulated session score log from `ScoresBinding` (already normalized to **oldest→newest** with newly observed rounds appended at the end, and not truncated by the visible `.payouts-block` strip or a JSON size cap). **Newest** is the last element and **last k** means the trailing *k* completed rounds, even when older pills have rolled off-screen.
 - Q: What control is clicked for **bet**? → A: Inside the first `.controls app-bet-control`, the primary automatic-mode bet button matching **`.btn.btn-success.bet`** (live Spribe markup). Disabled detection uses native `disabled`, `aria-disabled="true"`, or class `disabled` only—not custom `data-*` betting-phase attributes.
 - Q: When does evaluation run? → A: On each **new completed round** observed via the internal scores cache (**history length** increases). Re-verification runs on that same tick before conditions are evaluated.
 - Q: May one strategy file place more than one bet per instance lifetime? → A: Yes when the file contains multiple **`bet`** lines: each `bet` ends a **block**; blocks run in order; after a block fires and placement succeeds, the runner advances to the next block. Each bundled file still caps at one successful placement per block fire.
@@ -122,7 +122,7 @@ While a strategy runs, the bet pane may drift from configured auto-cashout setup
 - **FR-005**: Strategy **names** exposed to operators MUST use lowercase ASCII letters `a-z` only (constitution V).
 - **FR-006**: Bundled strategies MUST be declarative rule sets (conditions and actions), not arbitrary operator-supplied code at runtime.
 - **FR-007**: In v1, bundled strategies MUST be limited to: (a) `wait rounds` up to a configured maximum without betting within the current block; (b) `when newest` below / above / equals on the normalized newest multiplier; (c) `when last k below` on the trailing *k* multipliers after normalization; (d) `bet` on the **first** bet pane when the current block’s wait and all `when` lines are true. A file MAY contain multiple `bet` lines (sequential blocks). Caps: `wait rounds` **1–100**, `k` **1–20**, file **≤ 8 KiB**.
-- **FR-008**: Strategy evaluation MUST use round multipliers from the same values as **023** scores reads. Before DSL evaluation, the worker MUST normalize the snapshot to **oldest→newest** (reversing DOM order when the game inserts newest pills on the left). **Newest score** is the last element after normalization; **last k** refers to the trailing *k* elements.
+- **FR-008**: Strategy evaluation MUST consume the **025** accumulated session score log from `ScoresBinding` (ordered **oldest→newest** with newly observed rounds appended at the end, and not limited to the currently visible `.payouts-block` strip or capped by JSON payload size). **Newest score** is the last element; **last k** refers to the trailing *k* elements.
 - **FR-009**: Strategy evaluation MUST run inside the worker process for the instance without requiring external polling of `game scores` as the primary driver.
 - **FR-010**: Supervisor MUST NOT change `data.auto_cashout` multiplier, stake amount fields, second-pane controls, or execute manual in-round cash-out during flight; strategies govern **when** to place a bet only.
 - **FR-011**: When the scores cache shows a **new** completed round (history length increases), Supervisor MUST re-verify that the first bet pane still matches session auto-cashout configuration from **024** (automatic row visible, cash-out switch on, multiplier within **0.011** of `data.auto_cashout`) before evaluating strategy conditions; on hard mismatch MUST stop the instance.
@@ -140,7 +140,7 @@ While a strategy runs, the bet pane may drift from configured auto-cashout setup
 - **Session `data` block (amended)**: Required `auto_cashout` and required `strategy` (bundled name). Unknown keys under `data` fail parse.
 - **Bundled strategy**: Named rule set in `strategies/<name>.strategy` (embedded in the supervisor binary). Defines one or more blocks (`wait`, `when`, `bet` per block).
 - **Newest score**: The most recently completed round’s crash multiplier—the **last** value in the oldest→newest history slice used for evaluation.
-- **History normalization**: Reordering of a scores snapshot so DSL rules match **023** oldest→newest semantics regardless of DOM insertion direction.
+- **History normalization**: Consumption of the **025** accumulated session score log (`ScoresBinding.SnapshotJSON`) in **oldest→newest** order so DSL rules see all session rounds including those that have rolled off the visible strip.
 - **Strategy-backed run**: Instance with `entry=ready`, **024** configuration applied, and active evaluation of a resolved bundled strategy until stop or strategy termination policy.
 - **Configured entry success**: Unchanged from **024**; strategy evaluation begins only after this milestone.
 
