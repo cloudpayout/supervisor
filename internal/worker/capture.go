@@ -19,10 +19,11 @@ const maxBundle = 64 << 20
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G'}
 
-// CaptureHandlers serves CAPTURE, SCORES, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022, 023).
+// CaptureHandlers serves CAPTURE, SCORES, BALANCE, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022, 023, 028).
 type CaptureHandlers struct {
 	Capture  func(context.Context) ([]byte, error)
 	Scores   func() ([]byte, error)
+	Balance  func(context.Context) ([]byte, error)
 	HTMLSave func(context.Context) ([]byte, error)
 	Watch    func(conn net.Conn, fps int)
 	Gate     *WatchGate
@@ -64,11 +65,11 @@ func ServeCapture(ctx context.Context, socketPath string, h CaptureHandlers) err
 			}
 			return err
 		}
-		go serveSocketConn(conn, &mu, capture, h.Scores, h.HTMLSave, h.Watch, h.Gate) // mu: CAPTURE, HTML_SAVE
+		go serveSocketConn(conn, &mu, capture, h.Scores, h.Balance, h.HTMLSave, h.Watch, h.Gate) // mu: CAPTURE, HTML_SAVE
 	}
 }
 
-func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), htmlSave func(context.Context) ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
+func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), balance func(context.Context) ([]byte, error), htmlSave func(context.Context) ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
 	br := bufio.NewReader(conn)
 	line, err := br.ReadString('\n')
 	if err != nil {
@@ -82,6 +83,10 @@ func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context
 	}
 	if trim == "SCORES" {
 		serveScoresConn(conn, scores)
+		return
+	}
+	if trim == "BALANCE" {
+		serveBalanceConn(conn, balance)
 		return
 	}
 	if trim == "HTML_SAVE" {
@@ -144,6 +149,29 @@ func serveScoresConn(conn net.Conn, scores func() ([]byte, error)) {
 	}
 	if len(body) == 0 {
 		fmt.Fprintf(conn, "ERR scores unavailable\n")
+		return
+	}
+	if _, err := fmt.Fprintf(conn, "OK %d\n", len(body)); err != nil {
+		return
+	}
+	_, _ = conn.Write(body)
+}
+
+func serveBalanceConn(conn net.Conn, balance func(context.Context) ([]byte, error)) {
+	defer conn.Close()
+	if balance == nil {
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(conn, "ERR balance unavailable\n")
+		return
+	}
+	_ = conn.SetDeadline(time.Now().Add(BalanceSocketBudget))
+	body, err := balance(context.Background())
+	if err != nil {
+		fmt.Fprintf(conn, "ERR %s\n", oneLine(err.Error()))
+		return
+	}
+	if len(body) == 0 || len(body) > maxBalancePayload {
+		fmt.Fprintf(conn, "ERR balance unavailable\n")
 		return
 	}
 	if _, err := fmt.Fprintf(conn, "OK %d\n", len(body)); err != nil {

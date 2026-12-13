@@ -1,0 +1,266 @@
+package worker
+
+import (
+	"bufio"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/target"
+	"github.com/chromedp/chromedp"
+)
+
+//go:embed scripts/read-balance.js
+var readBalanceJS string
+
+const (
+	// BalanceSocketBudget is the server-side socket deadline for a single BALANCE request.
+	BalanceSocketBudget = 10 * time.Second
+	balanceTargetProbe  = 2 * time.Second
+	balanceEvalProbe    = 3 * time.Second
+	maxBalancePayload   = 4 << 10
+)
+
+var (
+	balanceLogMu sync.RWMutex
+	balanceLogFn func(string)
+)
+
+// BindBalanceDebug registers an optional logger for SUPERVISOR_BALANCE_DEBUG=1.
+func BindBalanceDebug(log func(string)) {
+	balanceLogMu.Lock()
+	balanceLogFn = log
+	balanceLogMu.Unlock()
+}
+
+func balanceDebug(format string, args ...any) {
+	balanceLogMu.RLock()
+	fn := balanceLogFn
+	balanceLogMu.RUnlock()
+	if fn != nil {
+		fn(fmt.Sprintf(format, args...))
+	}
+}
+
+func aviaportCDPTargetURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return strings.EqualFold(u.Hostname(), "aviaport.spribegaming.com")
+}
+
+func pickFirstAviaportCDPTarget(infos []*target.Info) *target.Info {
+	for _, info := range infos {
+		if info == nil {
+			continue
+		}
+		if info.Type != "page" && info.Type != "iframe" {
+			continue
+		}
+		if aviaportCDPTargetURL(info.URL) {
+			return info
+		}
+	}
+	return nil
+}
+
+func isLoopbackURL(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+func balanceFrameURL(raw string) bool {
+	if aviaportCDPTargetURL(raw) {
+		return true
+	}
+	if !isLoopbackURL(raw) {
+		return false
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	frame := strings.ToLower(u.Query().Get("frame"))
+	return frame == "aviaport" || frame == "live" || frame == "1"
+}
+
+func balanceFramePriority(raw string) int {
+	if aviaportCDPTargetURL(raw) {
+		return 0
+	}
+	if isLoopbackURL(raw) {
+		if u, err := url.Parse(strings.TrimSpace(raw)); err == nil {
+			switch strings.ToLower(u.Query().Get("frame")) {
+			case "aviaport":
+				return 1
+			case "live", "1":
+				return 2
+			}
+		}
+	}
+	return 3
+}
+
+func pickPreferredBalanceFrame(frames []*cdp.Frame) *cdp.Frame {
+	var candidates []*cdp.Frame
+	for _, fr := range frames {
+		if fr != nil && balanceFrameURL(fr.URL) {
+			candidates = append(candidates, fr)
+		}
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	slices.SortFunc(candidates, func(a, b *cdp.Frame) int {
+		pa, pb := balanceFramePriority(a.URL), balanceFramePriority(b.URL)
+		if pa != pb {
+			return pa - pb
+		}
+		return strings.Compare(a.URL, b.URL)
+	})
+	return candidates[0]
+}
+
+// NormalizeBalance collapses whitespace onto one line and treats empty or literal "null" as unavailable.
+func NormalizeBalance(raw string) string {
+	norm := strings.Join(strings.Fields(raw), " ")
+	if norm == "" || strings.EqualFold(norm, "null") {
+		return ""
+	}
+	return norm
+}
+
+type balancePayload struct {
+	Balance string `json:"balance"`
+}
+
+func encodeBalancePayload(bal string) ([]byte, error) {
+	return json.Marshal(balancePayload{Balance: bal})
+}
+
+func evalBalanceOnTarget(parent context.Context, id target.ID, urlStr string) string {
+	frameCtx, cancel := chromedp.NewContext(parent, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel())
+	defer cancel()
+	probe, probeCancel := context.WithTimeout(frameCtx, balanceEvalProbe)
+	defer probeCancel()
+	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](readBalanceJS))
+	if err != nil {
+		balanceDebug("target eval_err url=%s err=%v", urlStr, err)
+		return ""
+	}
+	return NormalizeBalance(raw)
+}
+
+// ReadBalance probes the aviaport.spribegaming.com context (or loopback stand-in frames)
+// and returns UTF-8 JSON {"balance":"..."} when a non-empty balance is observed.
+func ReadBalance(ctx context.Context) ([]byte, error) {
+	listCtx, listCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	infos, err := chromedp.Targets(listCtx)
+	listCancel()
+	if err != nil {
+		balanceDebug("targets err=%v", err)
+	} else if info := pickFirstAviaportCDPTarget(infos); info != nil {
+		balanceDebug("target pick=%s type=%s", info.URL, info.Type)
+		if bal := evalBalanceOnTarget(ctx, info.TargetID, info.URL); bal != "" {
+			return encodeBalancePayload(bal)
+		}
+	}
+
+	frameCtx, frameCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	frames, ferr := listPageFrames(frameCtx)
+	frameCancel()
+	if ferr != nil {
+		balanceDebug("frame_tree err=%v", ferr)
+	} else if fr := pickPreferredBalanceFrame(frames); fr != nil {
+		balanceDebug("frame_tree count=%d pick=%s", len(frames), fr.URL)
+		if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
+			if bal := evalBalanceOnTarget(ctx, id, fr.URL); bal != "" {
+				return encodeBalancePayload(bal)
+			}
+		}
+		probe, probeCancel := context.WithTimeout(ctx, balanceEvalProbe)
+		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readBalanceJS, isolatedWorldEval{
+			WorldName:    "supervisorBalance",
+			AwaitPromise: false,
+		})
+		probeCancel()
+		if evalErr != nil {
+			balanceDebug("frame eval_err url=%s err=%v", fr.URL, evalErr)
+		} else if bal := NormalizeBalance(raw); bal != "" {
+			return encodeBalancePayload(bal)
+		}
+	}
+
+	locCtx, locCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	rootURL, locErr := chromedp.Run(locCtx, chromedp.Location())
+	locCancel()
+	if locErr == nil && isLoopbackURL(rootURL) {
+		probe, probeCancel := context.WithTimeout(ctx, balanceEvalProbe)
+		raw, evalErr := chromedp.Run(probe, chromedp.Evaluate[string](readBalanceJS))
+		probeCancel()
+		if evalErr == nil {
+			if bal := NormalizeBalance(raw); bal != "" {
+				balanceDebug("root loopback ok url=%s", rootURL)
+				return encodeBalancePayload(bal)
+			}
+		}
+	}
+
+	return nil, fmt.Errorf("balance unavailable")
+}
+
+// ReadBalanceResponse parses an OK <nbytes>\n{"balance":"..."} or ERR response from the capture socket.
+func ReadBalanceResponse(r io.Reader) (string, error) {
+	br := bufio.NewReader(r)
+	line, err := br.ReadString('\n')
+	if err != nil {
+		return "", err
+	}
+	line = strings.TrimRight(line, "\r\n")
+	if strings.HasPrefix(line, "ERR ") || line == "ERR" {
+		reason := strings.TrimSpace(strings.TrimPrefix(line, "ERR"))
+		if reason == "" {
+			reason = "balance unavailable"
+		}
+		return "", fmt.Errorf("%s", reason)
+	}
+	if !strings.HasPrefix(line, "OK ") {
+		return "", fmt.Errorf("bad response")
+	}
+	var n int
+	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n < 2 || n > maxBalancePayload {
+		return "", fmt.Errorf("bad response")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(br, buf); err != nil {
+		return "", err
+	}
+	var body balancePayload
+	if err := json.Unmarshal(buf, &body); err != nil {
+		return "", fmt.Errorf("bad response")
+	}
+	bal := NormalizeBalance(body.Balance)
+	if bal == "" {
+		return "", fmt.Errorf("balance unavailable")
+	}
+	return bal, nil
+}

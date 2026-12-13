@@ -20,7 +20,7 @@ Load this skill whenever you touch **entry**, **auto-cashout (024)**, **historic
 | Layer | URL pattern | Supervisor treats as game? |
 |-------|-------------|----------------------------|
 | Casino shell | `1win.*` + `v_spribe:aviator` | **No** for DOM automation (`aviatorTargetURL` is false for play URL in tests) |
-| Aviaport | `aviaport.` | Loader only — do not configure cashout or read `.payouts-block` here |
+| Aviaport | `aviaport.` | Loader frame — do not configure cashout or read `.payouts-block` here. **Does** host the live account balance (`.header .header__balance`) for `session info` (028) |
 | Aviator-next / Aviator-demo | `aviator-next` / `aviator-demo` | **Primary** game document (`aviatorTargetPriority` 0) |
 
 Stand-in tests use `SUPERVISOR_PAGE_URL` + `frame=1` / `frame=live` query markers instead of live Spribe hosts.
@@ -64,6 +64,7 @@ When changing the read or the merge:
 | Historical scores (023, session log 025) | `specs/023-historical-scores-for-aviator/`, `specs/025-accumulated-aviator-scores/` | `.payouts-block` → `.payout`; session is the log, the strip is only the latest window |
 | Auto cashout (024) | `specs/024-cashout-for-aviator/` | First `.controls app-bet-control`; `internal/worker/scripts/setting-autocashout.js` |
 | Wait-and-bet (027) | `specs/027-strategies-for-aviator/` | After `entry=ready`, worker strategy runner uses scores history and `internal/worker/scripts/place-bet.js` (first pane: `.btn.btn-success.bet`) |
+| Balance (028) | `specs/028-balance/` | `aviaport.spribegaming.com` only: `.header .header__balance span:nth-child(1)` & `span:nth-child(2)`; `internal/worker/scripts/read-balance.js`, isolated world `supervisorBalance` |
 
 Worker lifecycle after session start: `EnterAviator` → optional demo dismiss → **`SetAutoCashout`** → `entry=ready` → scores observer.
 
@@ -93,6 +94,7 @@ Historical failure modes:
 |----------|--------|
 | `SUPERVISOR_AUTOCASHOUT_DEBUG=1` | Instance log: `cdp target`, `frame_tree pick=`, `step=`, `dom_wait_ms=` |
 | `SUPERVISOR_SCORES_DEBUG=1` | Scores refresh instrumentation when enabled in worker (see bug history) |
+| `SUPERVISOR_BALANCE_DEBUG=1` | Instance log: `aviaport` target/frame picks and eval errors for `session info` balance |
 
 Logs go to **`supervisor logs <id>`**, not `start` stdout.
 
