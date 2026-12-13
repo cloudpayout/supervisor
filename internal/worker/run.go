@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -145,6 +146,12 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 	listenCtx, listenCancel := context.WithCancel(context.Background())
 	captureDone := make(chan struct{})
 	var watchGate WatchGate
+	var balanceReady atomic.Bool
+	if os.Getenv("SUPERVISOR_BALANCE_DEBUG") == "1" {
+		sink.Notice("balance debug enabled")
+		BindBalanceDebug(func(line string) { sink.Notice("balance: " + line) })
+		defer BindBalanceDebug(nil)
+	}
 	go func() {
 		defer close(captureDone)
 		if err := ServeCapture(listenCtx, socketPath, CaptureHandlers{
@@ -160,6 +167,15 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			},
 			Scores: func() ([]byte, error) {
 				return scores.RequestSnapshot(taskCtx)
+			},
+			Balance: func(context.Context) ([]byte, error) {
+				if !balanceReady.Load() {
+					return nil, fmt.Errorf("aviator not ready")
+				}
+				// Child of taskCtx: this timeout does not close the browser (028 FR-010).
+				balCtx, cancel := context.WithTimeout(taskCtx, 8*time.Second)
+				defer cancel()
+				return ReadBalance(balCtx)
 			},
 			HTMLSave: func(context.Context) ([]byte, error) {
 				// Child of taskCtx: this timeout does not close the browser (022 FR-007, FR-012).
@@ -230,6 +246,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
 		}
+		balanceReady.Store(true)
 		sink.Notice("entry ready")
 		go func() {
 			if err := InstallAviatorScoresObserver(taskCtx, scores); err != nil {
