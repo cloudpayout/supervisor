@@ -7,12 +7,19 @@ func TestParseThreelow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(prog.Blocks) != 1 || len(prog.Blocks[0].Conds) != 1 {
+	if len(prog.Blocks) != 2 || len(prog.Blocks[0].Conds) != 1 || len(prog.Blocks[1].Conds) != 1 {
+		t.Fatalf("%+v", prog)
+	}
+	if prog.Blocks[0].Action != "bet" || prog.Blocks[1].Action != "skip" || !prog.Loop {
 		t.Fatalf("%+v", prog)
 	}
 	cond := prog.Blocks[0].Conds[0]
 	if cond.Kind != "last_below" || cond.K != 5 || cond.X != 2 {
 		t.Fatalf("%+v", cond)
+	}
+	skipCond := prog.Blocks[1].Conds[0]
+	if skipCond.Kind != "newest_atleast" || skipCond.X != 2 {
+		t.Fatalf("%+v", skipCond)
 	}
 	if prog.Ready([]float64{1.1, 1.2, 1.3, 1.4}, 4) {
 		t.Fatal("ready too early")
@@ -270,5 +277,62 @@ func TestActivityStateMultiConditionAndWait(t *testing.T) {
 	// Completed non-looping strategy returns waiting.
 	if got := bare.ActivityState(Cursor{Block: 1}, []float64{1.5}); got != StateWaiting {
 		t.Fatalf("completed program: got %q want %q", got, StateWaiting)
+	}
+}
+
+func TestFivelowWaitsForNonBlueBeforeRelooping(t *testing.T) {
+	prog, err := Load("fivelow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cur Cursor
+	// 5 consecutive blues trigger bet.
+	action, fired := prog.FireAction(&cur, []float64{1.10, 1.20, 1.30, 1.40, 1.50})
+	if !fired || action != "bet" || cur.Block != 1 {
+		t.Fatalf("expected bet and move to skip block, got action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+	// Subsequent blues stay in skip block (waiting) and must not re-bet.
+	for _, s := range [][]float64{
+		{1.10, 1.20, 1.30, 1.40, 1.50, 1.60},
+		{1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.99},
+	} {
+		action, fired = prog.FireAction(&cur, s)
+		if fired {
+			t.Fatalf("expected no fire on blue %v, got action=%q", s, action)
+		}
+		if got := prog.ActivityState(cur, s); got != StateWaiting {
+			t.Fatalf("expected waiting in skip block, got %q", got)
+		}
+	}
+	// Exact 2.00x (non-blue) satisfies atleast 2.00 and skips back to block 0 without betting.
+	action, fired = prog.FireAction(&cur, []float64{1.10, 1.20, 1.30, 1.40, 1.50, 1.60, 1.99, 2.00})
+	if !fired || action != "skip" || cur.Block != 0 {
+		t.Fatalf("expected skip and wrap to block 0, got action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+	// 4 blues after 2.00x must not bet; 5th blue bets again.
+	fourBlues := []float64{2.00, 1.10, 1.20, 1.30, 1.40}
+	if _, fired := prog.FireAction(&cur, fourBlues); fired {
+		t.Fatal("expected no bet after only 4 blues following 2.00x")
+	}
+	fiveBlues := []float64{2.00, 1.10, 1.20, 1.30, 1.40, 1.50}
+	action, fired = prog.FireAction(&cur, fiveBlues)
+	if !fired || action != "bet" || cur.Block != 1 {
+		t.Fatalf("expected second bet after 5 new blues, got action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+}
+
+func TestParseSkipValidation(t *testing.T) {
+	if _, err := Parse("when newest atleast 2.00\nskip"); err == nil {
+		t.Fatal("expected skip-only strategy without bet to fail")
+	}
+	p, err := Parse("when newest atleast 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Ready([]float64{1.99}, 1) {
+		t.Fatal("1.99 should not satisfy atleast 2.00")
+	}
+	if !p.Ready([]float64{2.00}, 1) {
+		t.Fatal("2.00 should satisfy atleast 2.00")
 	}
 }

@@ -211,3 +211,4 @@ Go module at repo root: `internal/strategy/`, `internal/session/`, `internal/wor
 - [X] T033 Update `internal/worker/scripts/place-bet.js` and `PlaceBet` retry path to use MutationObserver-style DOM wait aligned with `setting-autocashout.js` per research R5 and `contracts/aviator-place-bet.md` (partial)
 - [X] T034 Support multiple `bet` statements in v1 DSL files with documented block semantics per `contracts/strategy-dsl.md` (contradicts)
 - [X] T035 Add stand-in integration coverage that strategy-backed runs behave the same with `demo: true` and `demo: false` per FR-014 and US1/AC4 (partial)
+- [X] T036 Add `when newest atleast <x>` and `skip` block action in `internal/strategy/parse.go` and `internal/worker/strategy.go`, and update `internal/strategy/bundled/fivelow.strategy` to wait for `when newest atleast 2.00` before looping after a bet

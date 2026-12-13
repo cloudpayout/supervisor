@@ -18,17 +18,18 @@ const (
 )
 
 // Program is a v1 bundled strategy (specs/027-strategies-for-aviator).
-// Each Block ends at a bet line. Conditions in a block are AND-ed.
+// Each Block ends at a bet or skip line. Conditions in a block are AND-ed.
 type Program struct {
 	Name   string
 	Blocks []Block
 	Loop   bool
 }
 
-// Block is the statements between bets (or from the start of the file).
+// Block is the statements between bet/skip lines (or from the start of the file).
 type Block struct {
 	WaitRounds int
 	Conds      []Cond
+	Action     string
 }
 
 // Cond is one when-line.
@@ -131,10 +132,13 @@ func Parse(src string) (Program, error) {
 				return Program{}, err
 			}
 			cur.Conds = append(cur.Conds, Cond{Kind: kind, X: x})
-		case len(fields) == 1 && fields[0] == "bet":
+		case len(fields) == 1 && (fields[0] == "bet" || fields[0] == "skip"):
+			cur.Action = fields[0]
 			prog.Blocks = append(prog.Blocks, cur)
 			cur = Block{}
-			sawBet = true
+			if fields[0] == "bet" {
+				sawBet = true
+			}
 		case len(fields) == 1 && fields[0] == "loop":
 			if !sawBet || cur.WaitRounds != 0 || len(cur.Conds) != 0 {
 				return Program{}, fmt.Errorf("strategy:invalid")
@@ -157,6 +161,8 @@ func newestKind(word string) (string, bool) {
 		return "newest_below", true
 	case "above":
 		return "newest_above", true
+	case "atleast":
+		return "newest_atleast", true
 	case "equals":
 		return "newest_equals", true
 	default:
@@ -178,25 +184,36 @@ func (p Program) Ready(scores []float64, roundsSeen int) bool {
 	return p.Fire(&c, scores)
 }
 
-// Fire reports whether the active block's bet should run. On success the cursor
+// Fire reports whether the active block's action should run. On success the cursor
 // moves to the next block and its round count resets.
 func (p Program) Fire(c *Cursor, scores []float64) bool {
+	_, ok := p.FireAction(c, scores)
+	return ok
+}
+
+// FireAction evaluates the active block and returns its action ("bet" or "skip")
+// when it fires. On success the cursor moves to the next block and resets Rounds.
+func (p Program) FireAction(c *Cursor, scores []float64) (string, bool) {
 	if c == nil || c.Block >= len(p.Blocks) {
-		return false
+		return "", false
 	}
 	b := p.Blocks[c.Block]
 	if b.WaitRounds > 0 && c.Rounds < b.WaitRounds {
-		return false
+		return "", false
 	}
 	if !b.match(scores, c.Rounds) {
-		return false
+		return "", false
+	}
+	action := b.Action
+	if action == "" {
+		action = "bet"
 	}
 	c.Block++
 	if c.Block >= len(p.Blocks) && p.Loop {
 		c.Block = 0
 	}
 	c.Rounds = 0
-	return true
+	return action, true
 }
 
 // ActivityState derives whether the active block is waiting or careful from cursor
@@ -206,6 +223,9 @@ func (p Program) ActivityState(c Cursor, scores []float64) ActivityState {
 		return StateWaiting
 	}
 	b := p.Blocks[c.Block]
+	if b.Action == "skip" {
+		return StateWaiting
+	}
 	remainingWait := max(0, b.WaitRounds-c.Rounds)
 
 	var multiStreaks []Cond
@@ -289,6 +309,8 @@ func (c Cond) match(scores []float64) bool {
 		return newest < c.X
 	case "newest_above":
 		return newest > c.X
+	case "newest_atleast":
+		return newest >= c.X
 	case "newest_equals":
 		return math.Abs(newest-c.X) <= newestTol
 	default:

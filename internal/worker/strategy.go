@@ -92,7 +92,12 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier 
 		}
 		cur.Rounds += len(msg.Scores) - prevLen
 		values := strategy.ParseMultipliers(msg.Scores)
-		if !prog.Fire(&cur, values) {
+		action, fired := prog.FireAction(&cur, values)
+		if !fired {
+			emitState(prog.ActivityState(cur, values))
+			continue
+		}
+		if action == "skip" {
 			emitState(prog.ActivityState(cur, values))
 			continue
 		}

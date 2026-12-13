@@ -724,3 +724,75 @@ func TestRunStrategyBrazinoAndOnewinIsolation(t *testing.T) {
 	}
 	t.Fatal("timed out waiting for isolated brazino=careful, onewin=waiting")
 }
+
+func TestRunStrategyFivelowSkipsConsecutiveBluesUntilNonBlue(t *testing.T) {
+	prog, err := strategy.Load("fivelow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &ScoresBinding{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var betsMu sync.Mutex
+	var bets int
+	betCh := make(chan struct{}, 4)
+
+	go runStrategyWithDeps(ctx, prog, 2.35, b, cancel, func(string) {}, strategyRunnerDeps{
+		pollInterval: 5 * time.Millisecond,
+		verify:       func(context.Context, float64) error { return nil },
+		placeBet: func(context.Context) error {
+			betsMu.Lock()
+			bets++
+			betsMu.Unlock()
+			betCh <- struct{}{}
+			return nil
+		},
+	})
+
+	push := func(scores ...string) {
+		raw, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": scores})
+		b.Apply(string(raw))
+	}
+
+	// Pre-load baseline + 5 blues -> first bet.
+	push("3.00x")
+	push("3.00x", "1.10x")
+	push("3.00x", "1.10x", "1.20x")
+	push("3.00x", "1.10x", "1.20x", "1.30x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x")
+
+	select {
+	case <-betCh:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for first bet")
+	}
+
+	// Consecutive blues after bet must NOT place another bet.
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x")
+	time.Sleep(40 * time.Millisecond)
+
+	betsMu.Lock()
+	gotBeforeNonBlue := bets
+	betsMu.Unlock()
+	if gotBeforeNonBlue != 1 {
+		t.Fatalf("expected 1 bet while streak stayed blue, got %d", gotBeforeNonBlue)
+	}
+
+	// Non-blue resets; then 5 more blues trigger the second bet.
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x")
+	time.Sleep(20 * time.Millisecond)
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x", "1.11x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x", "1.11x", "1.12x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x", "1.11x", "1.12x", "1.13x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x", "1.11x", "1.12x", "1.13x", "1.14x")
+	push("3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x", "1.60x", "1.70x", "2.00x", "1.11x", "1.12x", "1.13x", "1.14x", "1.15x")
+
+	select {
+	case <-betCh:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for second bet after non-blue reset and 5 new blues")
+	}
+}

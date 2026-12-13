@@ -1,3 +1,7 @@
-# Wait until the last three completed rounds crashed below 2.00x, then bet once.
+# Wait until the last five completed rounds crashed below 2.00x, then bet once.
+# After betting, wait for a non-blue round (>= 2.00x) before looking for the next streak.
 when last 5 below 2.00
 bet
+when newest atleast 2.00
+skip
+loop
