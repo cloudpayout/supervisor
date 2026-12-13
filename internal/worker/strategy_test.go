@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -259,13 +260,13 @@ func TestRunStrategyActivityStateTransitions(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runStrategyWithDeps(ctx, prog, 2.35, b, cancel, func(msg string) {
+		runStrategyWithDeps(ctx, prog, 2.35, 5, b, cancel, func(msg string) {
 			mu.Lock()
 			notices = append(notices, msg)
 			mu.Unlock()
 		}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet: func(context.Context) error {
 				mu.Lock()
 				bets++
@@ -396,9 +397,9 @@ func TestRunStrategyNonLoopingAndFailureStates(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runStrategyWithDeps(ctx, prog, 2.35, b, cancel, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx, prog, 2.35, 5, b, cancel, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return nil },
 			onState: func(st strategy.ActivityState) {
 				mu.Lock()
@@ -435,12 +436,12 @@ func TestRunStrategyNonLoopingAndFailureStates(t *testing.T) {
 	done2 := make(chan struct{})
 	go func() {
 		defer close(done2)
-		runStrategyWithDeps(ctx2, prog, 2.35, bFail, func() {
+		runStrategyWithDeps(ctx2, prog, 2.35, 5, bFail, func() {
 			stopped = true
 			cancel2()
 		}, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return errors.New("bet_disabled") },
 			onState: func(st strategy.ActivityState) {
 				failStates = append(failStates, st)
@@ -466,12 +467,12 @@ func TestRunStrategyNonLoopingAndFailureStates(t *testing.T) {
 	done3 := make(chan struct{})
 	go func() {
 		defer close(done3)
-		runStrategyWithDeps(ctx3, prog, 2.35, bDrift, func() {
+		runStrategyWithDeps(ctx3, prog, 2.35, 5, bDrift, func() {
 			driftStopped = true
 			cancel3()
 		}, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return errors.New("strategy:pane_drift:value_mismatch") },
+			verify:       func(context.Context, float64, float64) error { return errors.New("strategy:pane_drift:value_mismatch") },
 			placeBet:     func(context.Context) error { return nil },
 			onState: func(st strategy.ActivityState) {
 				driftStates = append(driftStates, st)
@@ -502,9 +503,9 @@ func TestRunStrategyNonLoopingAndFailureStates(t *testing.T) {
 	done4 := make(chan struct{})
 	go func() {
 		defer close(done4)
-		runStrategyWithDeps(ctx4, loopProg, 2.35, bLoop, cancel4, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx4, loopProg, 2.35, 5, bLoop, cancel4, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet: func(context.Context) error {
 				loopMu.Lock()
 				loopBets++
@@ -575,18 +576,18 @@ func TestRunStrategyConcurrentMultiInstanceIsolation(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		runStrategyWithDeps(ctx, prog, 2.35, bA, cancel, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx, prog, 2.35, 5, bA, cancel, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return nil },
 			onState:      makeUpdater("inst-a"),
 		})
 	}()
 	go func() {
 		defer wg.Done()
-		runStrategyWithDeps(ctx, prog, 2.35, bB, cancel, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx, prog, 2.35, 5, bB, cancel, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return nil },
 			onState:      makeUpdater("inst-b"),
 		})
@@ -678,18 +679,18 @@ func TestRunStrategyBrazinoAndOnewinIsolation(t *testing.T) {
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		runStrategyWithDeps(ctx, prog, 2.35, bBraz, cancel, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx, prog, 2.35, 5, bBraz, cancel, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return nil },
 			onState:      makeUpdater("braz-a"),
 		})
 	}()
 	go func() {
 		defer wg.Done()
-		runStrategyWithDeps(ctx, prog, 2.35, bOW, cancel, func(string) {}, strategyRunnerDeps{
+		runStrategyWithDeps(ctx, prog, 2.35, 5, bOW, cancel, func(string) {}, strategyRunnerDeps{
 			pollInterval: 5 * time.Millisecond,
-			verify:       func(context.Context, float64) error { return nil },
+			verify:       func(context.Context, float64, float64) error { return nil },
 			placeBet:     func(context.Context) error { return nil },
 			onState:      makeUpdater("ow-b"),
 		})
@@ -738,9 +739,9 @@ func TestRunStrategyFivelowSkipsConsecutiveBluesUntilNonBlue(t *testing.T) {
 	var bets int
 	betCh := make(chan struct{}, 4)
 
-	go runStrategyWithDeps(ctx, prog, 2.35, b, cancel, func(string) {}, strategyRunnerDeps{
+	go runStrategyWithDeps(ctx, prog, 2.35, 5, b, cancel, func(string) {}, strategyRunnerDeps{
 		pollInterval: 5 * time.Millisecond,
-		verify:       func(context.Context, float64) error { return nil },
+		verify:       func(context.Context, float64, float64) error { return nil },
 		placeBet: func(context.Context) error {
 			betsMu.Lock()
 			bets++
@@ -794,5 +795,82 @@ func TestRunStrategyFivelowSkipsConsecutiveBluesUntilNonBlue(t *testing.T) {
 	case <-betCh:
 	case <-time.After(time.Second):
 		t.Fatal("timed out waiting for second bet after non-blue reset and 5 new blues")
+	}
+}
+
+func TestRunStrategyStopsOnBetAmountDrift(t *testing.T) {
+	prog, err := strategy.Parse("when newest below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &ScoresBinding{}
+	b.BeginSessionRecording()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var stopped, betCalled bool
+	var gotBetAmount float64
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runStrategyWithDeps(ctx, prog, 2.35, 12.5, b, func() {
+			stopped = true
+			cancel()
+		}, func(string) {}, strategyRunnerDeps{
+			pollInterval: 5 * time.Millisecond,
+			verify: func(_ context.Context, _ float64, bet float64) error {
+				gotBetAmount = bet
+				return errors.New("strategy:pane_drift:bet_amount_mismatch")
+			},
+			placeBet: func(context.Context) error {
+				betCalled = true
+				return nil
+			},
+		})
+	}()
+
+	raw0, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": []string{"9.00x"}})
+	b.Apply(string(raw0))
+	raw1, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": []string{"9.00x", "1.50x"}})
+	b.Apply(string(raw1))
+	<-done
+
+	if !stopped {
+		t.Fatal("expected stop on bet amount drift")
+	}
+	if betCalled {
+		t.Fatal("placeBet should not be called after bet amount drift")
+	}
+	if gotBetAmount != 12.5 {
+		t.Fatalf("verify received betAmount=%v, want 12.5", gotBetAmount)
+	}
+}
+
+func TestVerifyBetPaneExpr(t *testing.T) {
+	expr := verifyBetPaneExpr(2.35, 12.5)
+	for _, want := range []string{
+		".cashout-spinner app-spinner .input input",
+		"2.35",
+		".spinner.big .input input",
+		"12.5",
+		"bet_amount_mismatch",
+		"1e-6",
+	} {
+		if !strings.Contains(expr, want) {
+			t.Fatalf("verifyBetPaneExpr missing %q", want)
+		}
+	}
+}
+
+func TestVerifyPaneStepRetryable(t *testing.T) {
+	for _, step := range []string{"no_pane", "no_input", "no_bet_amount_input"} {
+		if !verifyPaneStepRetryable(step) {
+			t.Fatalf("%q should retry", step)
+		}
+	}
+	for _, step := range []string{"value_mismatch", "switch_still_off", "automatic_off", "bet_amount_mismatch"} {
+		if verifyPaneStepRetryable(step) {
+			t.Fatalf("%q should not retry", step)
+		}
 	}
 }

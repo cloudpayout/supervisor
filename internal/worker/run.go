@@ -212,17 +212,31 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				return err
 			}
 		}
-		// 024: configure the first bet pane before entry=ready and before scores.
+		// 024/031: configure the first bet pane before entry=ready and before scores.
 		if os.Getenv("SUPERVISOR_AUTOCASHOUT_DEBUG") == "1" {
 			sink.Notice("autocashout debug enabled")
 			BindAutoCashoutDebug(func(line string) { sink.Notice("autocashout: " + line) })
 		}
 		defer BindAutoCashoutDebug(nil)
-		if err := SetAutoCashout(taskCtx, prefs.AutoCashout); err != nil {
+		if os.Getenv("SUPERVISOR_BETAMOUNT_DEBUG") == "1" || os.Getenv("SUPERVISOR_AUTOCASHOUT_DEBUG") == "1" {
+			sink.Notice("betamount debug enabled")
+			BindBetAmountDebug(func(line string) { sink.Notice("betamount: " + line) })
+		}
+		defer BindBetAmountDebug(nil)
+		configCtx, configCancel := context.WithTimeout(taskCtx, autocashoutBudget)
+		if err := SetAutoCashout(configCtx, prefs.AutoCashout); err != nil {
+			configCancel()
 			sink.Error(err.Error())
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
 		}
+		if err := SetBetAmount(configCtx, prefs.BetAmount); err != nil {
+			configCancel()
+			sink.Error(err.Error())
+			stopCapture(listenCancel, captureDone, socketPath)
+			return err
+		}
+		configCancel()
 		prog, err := strategy.Load(prefs.Strategy)
 		if err != nil {
 			sink.Error(err.Error())
@@ -267,7 +281,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				return nil
 			})
 		}
-		go RunStrategy(taskCtx, prog, prefs.AutoCashout, scores, taskCancel, sink.Notice, onState)
+		go RunStrategy(taskCtx, prog, prefs.AutoCashout, prefs.BetAmount, scores, taskCancel, sink.Notice, onState)
 	}
 
 	<-taskCtx.Done()

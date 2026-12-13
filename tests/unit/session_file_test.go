@@ -28,7 +28,7 @@ func TestSessionFileRules(t *testing.T) {
 
 	casinoID, got, prefsFull, err := session.Parse(write("full.json", `{
 		"casino": "onewin",
-		"data": {"auto_cashout": 2.35, "strategy": "fivelow"},
+		"data": {"auto_cashout": 2.35, "strategy": "fivelow", "bet_amount": 5},
 		"cookies": [{
 			"name": "session-id",
 			"value": "`+secret+`",
@@ -54,11 +54,11 @@ func TestSessionFileRules(t *testing.T) {
 	if got[0].Expires == nil || !got[0].Expires.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("expires %+v", got[0].Expires)
 	}
-	if prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "fivelow" {
+	if prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "fivelow" || prefsFull.BetAmount != 5 {
 		t.Fatalf("prefs %+v", prefsFull)
 	}
 
-	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","data":{"auto_cashout":1.21,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
+	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","data":{"auto_cashout":1.21,"strategy":"fivelow","bet_amount":10.5},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,16 +67,16 @@ func TestSessionFileRules(t *testing.T) {
 		t.Fatalf("maxAge expiry %+v", aged[0].Expires)
 	}
 
-	_, two, _, err := session.Parse(write("two.json", `{"casino":"onewin","data":{"auto_cashout":10.25,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
-	if err != nil || len(two) != 2 {
-		t.Fatalf("%v %+v", err, two)
+	_, two, twoPrefs, err := session.Parse(write("two.json", `{"casino":"onewin","data":{"auto_cashout":10.25,"strategy":"fivelow","bet_amount":25.75},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
+	if err != nil || len(two) != 2 || twoPrefs.BetAmount != 25.75 {
+		t.Fatalf("%v %+v %+v", err, two, twoPrefs)
 	}
 
-	brazinoID, _, brazinoPrefs, err := session.Parse(write("brazino.json", `{"casino":"brazino","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`), now)
+	brazinoID, _, brazinoPrefs, err := session.Parse(write("brazino.json", `{"casino":"brazino","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if brazinoID != "brazino" || brazinoPrefs.AutoCashout != 2.35 || brazinoPrefs.Strategy != "fivelow" {
+	if brazinoID != "brazino" || brazinoPrefs.AutoCashout != 2.35 || brazinoPrefs.Strategy != "fivelow" || brazinoPrefs.BetAmount != 12.5 {
 		t.Fatalf("casino %q prefs %+v", brazinoID, brazinoPrefs)
 	}
 
@@ -105,23 +105,35 @@ func TestSessionFileRules(t *testing.T) {
 		{"missing auto_cashout", `{"casino":"onewin","data":{},"cookies":[{"name":"a","value":"b"}]}`},
 		{"negative auto_cashout", `{"casino":"onewin","data":{"auto_cashout":-1},"cookies":[{"name":"a","value":"b"}]}`},
 		{"string auto_cashout", `{"casino":"onewin","data":{"auto_cashout":"2.35"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"extra data key", `{"casino":"onewin","data":{"auto_cashout":2,"strategy":"fivelow","pane":1},"cookies":[{"name":"a","value":"b"}]}`},
-		{"missing strategy", `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b"}]}`},
-		{"bad strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"Nope"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"unknown strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"missing"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"extra data key", `{"casino":"onewin","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"b"}]}`},
+		{"missing strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"bad strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"Nope","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"unknown strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"missing","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"onewin missing bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin null bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":null},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin zero bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":0},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin negative bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":-5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin string bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":"5"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin bool bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":true},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin object bet_amount", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":{}},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 		{"brazino missing data", `{"casino":"brazino","cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino missing auto_cashout", `{"casino":"brazino","data":{"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino missing strategy", `{"casino":"brazino","data":{"auto_cashout":2},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino negative auto_cashout", `{"casino":"brazino","data":{"auto_cashout":-1,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino extra data key", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","pane":1},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino unknown strategy", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"missing"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino demo true", `{"casino":"brazino","demo":true,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino demo false", `{"casino":"brazino","demo":false,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino demo null", `{"casino":"brazino","demo":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino locale", `{"casino":"brazino","locale":"es-MX","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino locale null", `{"casino":"brazino","locale":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino currency", `{"casino":"brazino","currency":"MXN","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino currency null", `{"casino":"brazino","currency":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing auto_cashout", `{"casino":"brazino","data":{"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing strategy", `{"casino":"brazino","data":{"auto_cashout":2,"bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino negative auto_cashout", `{"casino":"brazino","data":{"auto_cashout":-1,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino extra data key", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino unknown strategy", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"missing","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino null bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":null},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino zero bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":0},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino negative bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":-1.5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino string bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":"12.50"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino demo true", `{"casino":"brazino","demo":true,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo false", `{"casino":"brazino","demo":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo null", `{"casino":"brazino","demo":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale", `{"casino":"brazino","locale":"es-MX","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale null", `{"casino":"brazino","locale":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency", `{"casino":"brazino","currency":"MXN","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency null", `{"casino":"brazino","currency":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
 	} {
 		_, _, _, err := session.Parse(write(tc.name+".json", tc.body), now)
 		if err == nil {
@@ -142,20 +154,20 @@ func TestSessionFileRules(t *testing.T) {
 		"currency":"MXN",
 		"demo":true,
 		"locale":"es-MX",
-		"data":{"auto_cashout":1.21,"strategy":"fivelow"},
+		"data":{"auto_cashout":1.21,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"a","value":"b"}]
 	}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefs.Currency != "MXN" || !prefs.Demo || prefs.Locale != "es-MX" || prefs.AutoCashout != 1.21 || prefs.Strategy != "fivelow" {
+	if prefs.Currency != "MXN" || !prefs.Demo || prefs.Locale != "es-MX" || prefs.AutoCashout != 1.21 || prefs.Strategy != "fivelow" || prefs.BetAmount != 5 {
 		t.Fatalf("%+v", prefs)
 	}
-	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","data":{"auto_cashout":0,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`), now)
+	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","data":{"auto_cashout":0,"strategy":"fivelow","bet_amount":2},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if defaults.Currency != "" || defaults.Demo || defaults.Locale != "" || defaults.AutoCashout != 0 {
+	if defaults.Currency != "" || defaults.Demo || defaults.Locale != "" || defaults.AutoCashout != 0 || defaults.BetAmount != 2 {
 		t.Fatalf("defaults %+v", defaults)
 	}
 }
