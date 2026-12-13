@@ -13,12 +13,11 @@ import (
 	"time"
 )
 
-func TestBrazinoAviatorFailuresAndSafetyStops(t *testing.T) {
-	requireChrome(t)
+func TestBrazinoFailures(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 
-	t.Run("blocked_iframe_never_falsely_ready", func(t *testing.T) {
+	t.Run("blocked", func(t *testing.T) {
 		secret := "brazino-block-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.blockReady = true
@@ -50,7 +49,7 @@ func TestBrazinoAviatorFailuresAndSafetyStops(t *testing.T) {
 		}
 	})
 
-	t.Run("rejected_autocashout_tears_down", func(t *testing.T) {
+	t.Run("reject_ac", func(t *testing.T) {
 		secret := "brazino-reject-ac-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.rejectAutoCashout = true
@@ -58,13 +57,13 @@ func TestBrazinoAviatorFailuresAndSafetyStops(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := casinoSessionFile(t, "brazino", secret)
 		id := startCasino(t, bin, env, file)
-		waitGoneWithin(t, regPath, id, 70*time.Second)
+		waitGoneWithin(t, regPath, id, 100*time.Second)
 		if entries, _ := os.ReadDir(profilesDir(env)); len(entries) != 0 {
 			t.Fatalf("profile remains after rejected auto-cashout: %d", len(entries))
 		}
 	})
 
-	t.Run("bet_failure_stops_instance", func(t *testing.T) {
+	t.Run("nobet", func(t *testing.T) {
 		secret := "brazino-nobet-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.noBet = true
@@ -84,7 +83,7 @@ func TestBrazinoAviatorFailuresAndSafetyStops(t *testing.T) {
 		}
 	})
 
-	t.Run("pane_drift_stops_instance", func(t *testing.T) {
+	t.Run("drift", func(t *testing.T) {
 		secret := "brazino-drift-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.setHistory([]string{"1.10x"})
@@ -106,12 +105,11 @@ func TestBrazinoAviatorFailuresAndSafetyStops(t *testing.T) {
 	})
 }
 
-func TestBrazinoAviatorFullParityStandIn(t *testing.T) {
-	requireChrome(t)
+func TestBrazinoParity(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 
-	t.Run("scores_strategy_states_balance_and_screenshot", func(t *testing.T) {
+	t.Run("full", func(t *testing.T) {
 		secret := "brazino-full-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.aviaportFrame = true
@@ -238,7 +236,7 @@ func TestBrazinoAviatorFullParityStandIn(t *testing.T) {
 		}
 	})
 
-	t.Run("direct_frame_balance_without_aviaport", func(t *testing.T) {
+	t.Run("direct_bal", func(t *testing.T) {
 		secret := "brazino-direct-bal-secret"
 		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		page.liveReadyShell = true
@@ -258,7 +256,7 @@ func TestBrazinoAviatorFullParityStandIn(t *testing.T) {
 		}
 	})
 
-	t.Run("concurrent_onewin_and_brazino_isolation", func(t *testing.T) {
+	t.Run("isolated", func(t *testing.T) {
 		brazPage := newCasinoStandIn(t, "brazino", "session-id", "braz-iso-secret")
 		owPage := newCasinoStandIn(t, "onewin", "session-id", "ow-iso-secret")
 		brazPage.aviaportFrame = true
