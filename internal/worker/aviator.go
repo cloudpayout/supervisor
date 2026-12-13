@@ -579,7 +579,7 @@ func aviatorTargetURL(raw string) bool {
 func aviatorTargetPriority(raw string) int {
 	u := strings.ToLower(raw)
 	switch {
-	case strings.Contains(u, "aviator-next"):
+	case strings.Contains(u, "aviator-next"), strings.Contains(u, "aviator-demo"):
 		return 0
 	case strings.Contains(u, "spribegaming"):
 		return 1

@@ -15,8 +15,9 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// aviatorNextCDPTargetRE matches the live Spribe game host (.com or rotating spribegamingNNN.click).
-var aviatorNextCDPTargetRE = regexp.MustCompile(`(?i)^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`)
+// aviatorNextCDPTargetRE matches the live Spribe game host (real aviator-next or demo aviator-demo,
+// on .com or rotating spribegamingNNN.click).
+var aviatorNextCDPTargetRE = regexp.MustCompile(`(?i)^https?://aviator-(?:next|demo)\.spribegaming(?:\d+\.click|\.com)(?:[:/?#]|$)`)
 
 // aviatorNextCDPTargetURL reports whether url is the aviator-next game CDP target.
 func aviatorNextCDPTargetURL(raw string) bool {
@@ -97,9 +98,9 @@ func sortTargetsByAviatorPriority(infos []*target.Info) {
 
 // pickPreferredGameFrame returns one game frame for a poll.
 // match decides which URLs are game documents (aviatorTargetURL or the
-// auto-cashout stand-in wrapper). When any matching frame is aviator-next,
-// aviaport loader URLs are skipped. Remaining frames are ordered by
-// aviatorTargetPriority.
+// auto-cashout stand-in wrapper). When any matching frame is aviator-next or
+// aviator-demo, aviaport loader URLs are skipped. Remaining frames are ordered
+// by aviatorTargetPriority.
 func pickPreferredGameFrame(frames []*cdp.Frame, match func(string) bool) *cdp.Frame {
 	var game []*cdp.Frame
 	hasNext := false
@@ -107,7 +108,8 @@ func pickPreferredGameFrame(frames []*cdp.Frame, match func(string) bool) *cdp.F
 		if fr == nil || match == nil || !match(fr.URL) {
 			continue
 		}
-		if strings.Contains(strings.ToLower(fr.URL), "aviator-next") {
+		lower := strings.ToLower(fr.URL)
+		if strings.Contains(lower, "aviator-next") || strings.Contains(lower, "aviator-demo") {
 			hasNext = true
 		}
 		game = append(game, fr)
