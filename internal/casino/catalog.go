@@ -1,26 +1,75 @@
 package casino
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"sort"
+)
 
 // Casino is one registered casino. Identifiers are lowercase ASCII (constitution V).
 // specs/020-open-brazino-page: brazino opens the registered home page with no game.
 // onewin starts with a session and enters the registered game aviator (004/007).
 type Casino struct {
-	ID   string
-	Page string
-	Game string
+	ID    string
+	Page  string
+	Game  string
+	Games []string
+}
+
+var catalog = []Casino{
+	{ID: "onewin", Page: "https://1win.com/", Game: "aviator"},
+	{ID: "brazino", Page: "https://www.brazino777.mx/", Game: ""},
+}
+
+func cloneCasino(c Casino) Casino {
+	if len(c.Games) > 0 {
+		c.Games = slices.Clone(c.Games)
+	}
+	return c
+}
+
+// AvailableGames returns the sorted, deduplicated list of available game identifiers for c.
+func (c Casino) AvailableGames() []string {
+	seen := make(map[string]struct{}, 1+len(c.Games))
+	var games []string
+	add := func(g string) {
+		if g == "" {
+			return
+		}
+		if _, ok := seen[g]; ok {
+			return
+		}
+		seen[g] = struct{}{}
+		games = append(games, g)
+	}
+	add(c.Game)
+	for _, g := range c.Games {
+		add(g)
+	}
+	sort.Strings(games)
+	return games
+}
+
+// List returns all registered casinos sorted ascending by ID.
+func List() []Casino {
+	out := make([]Casino, len(catalog))
+	for i, c := range catalog {
+		out[i] = cloneCasino(c)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].ID < out[j].ID
+	})
+	return out
 }
 
 // Lookup returns the casino for an identifier. Hosts and mixed-case names are refused.
 func Lookup(id string) (Casino, error) {
-	switch id {
-	case "onewin":
-		return Casino{ID: "onewin", Page: "https://1win.com/", Game: "aviator"}, nil
-	case "brazino":
-		return Casino{ID: "brazino", Page: "https://www.brazino777.mx/", Game: ""}, nil
-	default:
-		return Casino{}, fmt.Errorf("usage: casino %q is not supported", id)
+	for _, c := range catalog {
+		if c.ID == id {
+			return cloneCasino(c), nil
+		}
 	}
+	return Casino{}, fmt.Errorf("usage: casino %q is not supported", id)
 }
 
 // StartURL is the page the worker opens after cookies are set (020 FR-002, 004 play URL).
