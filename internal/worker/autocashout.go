@@ -132,30 +132,40 @@ type autoCashoutResult struct {
 type autocashoutConsume func(where, url string, raw string, evalErr error) (finished bool, success bool, failStep string)
 
 func evalAutoCashout(ctx context.Context, expr string, logTargets bool) (ok bool, step string, sawGame bool) {
+	return evalPaneScript(ctx, expr, "supervisorAutoCashout", logTargets, autoCashoutStepRetryable, autocashoutDebug)
+}
+
+func evalPaneScript(
+	ctx context.Context,
+	expr, worldName string,
+	logTargets bool,
+	isRetryable func(string) bool,
+	debugFn func(string, ...any),
+) (ok bool, step string, sawGame bool) {
 	var lastRetryable string
 	consume := func(where, url string, raw string, evalErr error) (finished bool, success bool, failStep string) {
 		if evalErr != nil {
-			autocashoutDebug("%s eval_err url=%s err=%v", where, url, evalErr)
+			debugFn("%s eval_err url=%s err=%v", where, url, evalErr)
 			return false, false, ""
 		}
 		if raw == "" {
-			autocashoutDebug("%s empty url=%s", where, url)
+			debugFn("%s empty url=%s", where, url)
 			return false, false, ""
 		}
 		parsed, perr := parseAutoCashout(raw)
 		if perr != nil {
-			autocashoutDebug("%s bad_json url=%s raw=%q", where, url, truncateAutoCashoutRaw(raw))
+			debugFn("%s bad_json url=%s raw=%q", where, url, truncateAutoCashoutRaw(raw))
 			return false, false, ""
 		}
 		if parsed.OK {
-			autocashoutDebug("ok url=%s", url)
+			debugFn("ok url=%s", url)
 			return true, true, ""
 		}
 		if parsed.Step == "" {
 			return false, false, ""
 		}
-		autocashoutDebug("step=%s url=%s", parsed.Step, url)
-		if autoCashoutStepRetryable(parsed.Step) {
+		debugFn("step=%s url=%s", parsed.Step, url)
+		if isRetryable != nil && isRetryable(parsed.Step) {
 			lastRetryable = parsed.Step
 			return false, false, ""
 		}
@@ -166,14 +176,14 @@ func evalAutoCashout(ctx context.Context, expr string, logTargets bool) (ok bool
 	infos, err := chromedp.Targets(listCtx)
 	listCancel()
 	if err != nil {
-		autocashoutDebug("targets err=%v", err)
+		debugFn("targets err=%v", err)
 	} else {
 		if logTargets {
 			for _, info := range infos {
 				if info == nil {
 					continue
 				}
-				autocashoutDebug(
+				debugFn(
 					"cdp target url=%s game=%v priority=%d type=%s",
 					info.URL,
 					autocashoutGameFrameURL(info.URL),
@@ -193,7 +203,7 @@ func evalAutoCashout(ctx context.Context, expr string, logTargets bool) (ok bool
 		}
 	}
 
-	if finished, success, failStep, game := evalAutoCashoutFrameTree(ctx, expr, infos, consume); finished {
+	if finished, success, failStep, game := evalAutoCashoutFrameTree(ctx, expr, worldName, infos, consume, debugFn); finished {
 		if success {
 			return true, "", game
 		}
@@ -226,22 +236,23 @@ func evalAutoCashoutOnTarget(
 // evalAutoCashoutFrameTree probes one Spribe frame per poll (aviator-next before aviaport loader).
 func evalAutoCashoutFrameTree(
 	ctx context.Context,
-	expr string,
+	expr, worldName string,
 	infos []*target.Info,
 	consume autocashoutConsume,
+	debugFn func(string, ...any),
 ) (finished bool, success bool, failStep string, sawGame bool) {
 	listCtx, listCancel := context.WithTimeout(ctx, autocashoutTargetsProbe)
 	frames, err := listPageFrames(listCtx)
 	listCancel()
 	if err != nil {
-		autocashoutDebug("frame_tree err=%v", err)
+		debugFn("frame_tree err=%v", err)
 		return false, false, "", sawGame
 	}
 	fr := pickPreferredGameFrame(frames, autocashoutGameFrameURL)
 	if fr == nil {
 		return false, false, "", sawGame
 	}
-	autocashoutDebug("frame_tree count=%d pick=%s", len(frames), fr.URL)
+	debugFn("frame_tree count=%d pick=%s", len(frames), fr.URL)
 	sawGame = true
 	if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
 		if f, s, st := evalAutoCashoutOnTarget(ctx, expr, id, fr.URL, consume); f {
@@ -250,7 +261,7 @@ func evalAutoCashoutFrameTree(
 	}
 	probe, probeCancel := autocashoutEvalProbe(ctx)
 	raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, expr, isolatedWorldEval{
-		WorldName:    "supervisorAutoCashout",
+		WorldName:    worldName,
 		AwaitPromise: true,
 	})
 	probeCancel()

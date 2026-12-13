@@ -64,7 +64,7 @@ func newCasinoStandIn(t *testing.T, casino, name, value string) *standIn {
 
 func sessionData(casino string) string {
 	if casino == "onewin" || casino == "brazino" {
-		return `,"data":{"auto_cashout":2.35,"strategy":"fivelow"}`
+		return `,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5}`
 	}
 	return ""
 }

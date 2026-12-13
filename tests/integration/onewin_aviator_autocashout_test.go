@@ -19,7 +19,7 @@ func TestOnewinAviatorAutoCashoutConfigured(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow"},
+		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -62,8 +62,8 @@ func TestStartOnewinRejectsBadAutoCashout(t *testing.T) {
 	env, _ := isolatedEnv(t)
 	for _, body := range []string{
 		`{"casino":"onewin","data":{},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
-		`{"casino":"onewin","data":{"auto_cashout":-1},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
-		`{"casino":"onewin","data":{"auto_cashout":2.35,"pane":1},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","data":{"auto_cashout":-1,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
 	} {
 		file := writeSession(t, body)
 		cmd := exec.Command(bin, "start", "--headless", file)

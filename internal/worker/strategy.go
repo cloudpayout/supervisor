@@ -14,23 +14,23 @@ const strategyPoll = 400 * time.Millisecond
 
 type strategyRunnerDeps struct {
 	pollInterval time.Duration
-	verify       func(context.Context, float64) error
+	verify       func(context.Context, float64, float64) error
 	placeBet     func(context.Context) error
 	onState      func(strategy.ActivityState)
 }
 
 // RunStrategy evaluates a bundled program against the scores cache until ctx ends.
 // A failed bet or pane drift cancels stop, which tears the instance down.
-func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
-	runStrategyWithDeps(ctx, prog, multiplier, scores, stop, notice, strategyRunnerDeps{
+func RunStrategy(ctx context.Context, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+	runStrategyWithDeps(ctx, prog, multiplier, betAmount, scores, stop, notice, strategyRunnerDeps{
 		pollInterval: strategyPoll,
-		verify:       VerifyAutoCashout,
+		verify:       VerifyBetPane,
 		placeBet:     PlaceBet,
 		onState:      onState,
 	})
 }
 
-func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string), deps strategyRunnerDeps) {
+func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), deps strategyRunnerDeps) {
 	debug := os.Getenv("SUPERVISOR_STRATEGY_DEBUG") == "1"
 	pollInterval := deps.pollInterval
 	if pollInterval <= 0 {
@@ -81,7 +81,7 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier 
 		if debug {
 			fmt.Fprintf(os.Stderr, "strategy scores=%v\n", msg.Scores)
 		}
-		if err := deps.verify(ctx, multiplier); err != nil {
+		if err := deps.verify(ctx, multiplier, betAmount); err != nil {
 			fmt.Fprintf(os.Stderr, "strategy drift %v\n", err)
 			stop()
 			return
@@ -115,9 +115,8 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier 
 	}
 }
 
-// VerifyAutoCashout checks the first pane still matches the session multiplier.
-func VerifyAutoCashout(ctx context.Context, multiplier float64) error {
-	expr := fmt.Sprintf(`(() => {
+func verifyBetPaneExpr(multiplier, betAmount float64) string {
+	return fmt.Sprintf(`(() => {
   const pane = document.querySelector('.controls app-bet-control');
   if (!pane) return JSON.stringify({ok:false, step:'no_pane'});
   const row = pane.querySelector('.second-row');
@@ -128,16 +127,55 @@ func VerifyAutoCashout(ctx context.Context, multiplier float64) error {
   if (!input) return JSON.stringify({ok:false, step:'no_input'});
   const got = parseFloat(String(input.value || '').trim().replace(',', '.'));
   if (!Number.isFinite(got) || Math.abs(got - %s) > 0.011) return JSON.stringify({ok:false, step:'value_mismatch'});
+  const betInput = pane.querySelector('.spinner.big .input input');
+  if (!betInput) return JSON.stringify({ok:false, step:'no_bet_amount_input'});
+  const wantBet = %s;
+  let bs = String(betInput.value || '').replace(/\s+/g, '');
+  let gotBet = NaN;
+  if (bs) {
+    const lc = bs.lastIndexOf(',');
+    const ld = bs.lastIndexOf('.');
+    if (lc !== -1 && ld !== -1) {
+      bs = lc > ld ? bs.replace(/\./g, '').replace(',', '.') : bs.replace(/,/g, '');
+    } else if (lc !== -1) {
+      const fc = bs.indexOf(',');
+      const dec = bs.length - lc - 1;
+      bs = (fc !== lc || (dec === 3 && wantBet >= 1000)) ? bs.replace(/,/g, '') : bs.replace(/,/g, '.');
+    } else if (ld !== -1) {
+      const fd = bs.indexOf('.');
+      const dec = bs.length - ld - 1;
+      if (fd !== ld || (dec === 3 && wantBet >= 1000)) {
+        bs = bs.replace(/\./g, '');
+      }
+    }
+    gotBet = parseFloat(bs);
+  }
+  if (!Number.isFinite(gotBet) || Math.abs(gotBet - wantBet) > 1e-6) return JSON.stringify({ok:false, step:'bet_amount_mismatch'});
   return JSON.stringify({ok:true});
-})()`, jsonNumber(multiplier))
+})()`, jsonNumber(multiplier), jsonNumber(betAmount))
+}
+
+var retryableVerifyPaneSteps = map[string]bool{
+	"no_pane":             true,
+	"no_input":            true,
+	"no_bet_amount_input": true,
+}
+
+func verifyPaneStepRetryable(step string) bool {
+	return retryableVerifyPaneSteps[step]
+}
+
+// VerifyBetPane checks the first pane still matches session auto-cashout and bet_amount.
+func VerifyBetPane(ctx context.Context, multiplier, betAmount float64) error {
+	expr := verifyBetPaneExpr(multiplier, betAmount)
 	deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	ok, step, _ := evalAutoCashout(deadline, expr, false)
+	ok, step, _ := evalPaneScript(deadline, expr, "supervisorAutoCashout", false, verifyPaneStepRetryable, autocashoutDebug)
 	if ok {
 		return nil
 	}
 	switch step {
-	case "value_mismatch", "switch_still_off", "automatic_off":
+	case "value_mismatch", "switch_still_off", "automatic_off", "bet_amount_mismatch":
 		return fmt.Errorf("strategy:pane_drift:%s", step)
 	default:
 		return nil

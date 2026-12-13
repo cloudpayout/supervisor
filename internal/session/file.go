@@ -18,13 +18,15 @@ import (
 
 // PlayPreferences are Aviator entry choices from a session file.
 // Currency empty means the first modal option. Demo false means real play.
-// AutoCashout is the required data.auto_cashout multiplier for onewin (024).
+// AutoCashout is the required data.auto_cashout multiplier for aviator casinos (024).
+// BetAmount is the required data.bet_amount stake for aviator casinos (031).
 type PlayPreferences struct {
 	Currency    string
 	Demo        bool
 	Locale      string
 	AutoCashout float64
 	Strategy    string
+	BetAmount   float64
 }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -92,12 +94,13 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
-	auto, strat, err := sessionData(found, doc.Data)
+	auto, strat, betAmount, err := sessionData(found, doc.Data)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
 	prefs.AutoCashout = auto
 	prefs.Strategy = strat
+	prefs.BetAmount = betAmount
 	if len(doc.Cookies) < 1 {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: cookies must contain at least one cookie")
 	}
@@ -169,44 +172,52 @@ func preferences(found casino.Casino, rawCurrency, rawDemo, rawLocale json.RawMe
 	return prefs, nil
 }
 
-// sessionData enforces data.auto_cashout (024) and data.strategy (027) for aviator casinos (030 FR-003).
-func sessionData(found casino.Casino, raw json.RawMessage) (float64, string, error) {
+// sessionData enforces data.auto_cashout (024), data.strategy (027), and data.bet_amount (031) for aviator casinos.
+func sessionData(found casino.Casino, raw json.RawMessage) (float64, string, float64, error) {
 	present, trimmed := rawFieldNonNull(raw)
 	if found.Game != "aviator" {
 		if present {
-			return 0, "", fmt.Errorf("data is not supported")
+			return 0, "", 0, fmt.Errorf("data is not supported")
 		}
-		return 0, "", nil
+		return 0, "", 0, nil
 	}
 	if !present {
-		return 0, "", fmt.Errorf("data is required")
+		return 0, "", 0, fmt.Errorf("data is required")
 	}
 	dec := json.NewDecoder(bytes.NewReader(trimmed))
 	dec.DisallowUnknownFields()
 	var data struct {
 		AutoCashout *float64 `json:"auto_cashout"`
 		Strategy    *string  `json:"strategy"`
+		BetAmount   *float64 `json:"bet_amount"`
 	}
 	if err := dec.Decode(&data); err != nil {
-		return 0, "", err
+		return 0, "", 0, err
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return 0, "", fmt.Errorf("data: extra data")
+		return 0, "", 0, fmt.Errorf("data: extra data")
 	}
 	if data.AutoCashout == nil {
-		return 0, "", fmt.Errorf("auto_cashout is required")
+		return 0, "", 0, fmt.Errorf("auto_cashout is required")
 	}
 	v := *data.AutoCashout
 	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, "", fmt.Errorf("auto_cashout must be a non-negative number")
+		return 0, "", 0, fmt.Errorf("auto_cashout must be a non-negative number")
 	}
 	if data.Strategy == nil || *data.Strategy == "" {
-		return 0, "", fmt.Errorf("strategy is required")
+		return 0, "", 0, fmt.Errorf("strategy is required")
 	}
 	if _, err := strategy.Load(*data.Strategy); err != nil {
-		return 0, "", err
+		return 0, "", 0, err
 	}
-	return v, *data.Strategy, nil
+	if data.BetAmount == nil {
+		return 0, "", 0, fmt.Errorf("bet_amount is required")
+	}
+	b := *data.BetAmount
+	if math.IsNaN(b) || math.IsInf(b, 0) || b <= 0 {
+		return 0, "", 0, fmt.Errorf("bet_amount must be a positive number")
+	}
+	return v, *data.Strategy, b, nil
 }
 
 func decodeCookie(raw json.RawMessage, now time.Time) (Cookie, error) {

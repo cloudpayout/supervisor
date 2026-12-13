@@ -63,10 +63,11 @@ When changing the read or the merge:
 | Entry ready (007) | `specs/007-enter-aviator-onewin/` | Shell: `app-root`, canvas, `.header__game-logo`; casino tab for currency/play |
 | Historical scores (023, session log 025) | `specs/023-historical-scores-for-aviator/`, `specs/025-accumulated-aviator-scores/` | `.payouts-block` → `.payout`; session is the log, the strip is only the latest window |
 | Auto cashout (024) | `specs/024-cashout-for-aviator/` | First `.controls app-bet-control`; `internal/worker/scripts/setting-autocashout.js` |
+| Bet amount (031) | `specs/031-bet-amount-for-aviator/` | First `.controls app-bet-control` → `.spinner.big .input input`; `internal/worker/scripts/setting-bet-amount.js` (`SetBetAmount`) and per-round `VerifyBetPane` |
 | Wait-and-bet (027) | `specs/027-strategies-for-aviator/` | After `entry=ready`, worker strategy runner uses scores history and `internal/worker/scripts/place-bet.js` (first pane: `.btn.btn-success.bet`) |
 | Balance (028) | `specs/028-balance/` | `aviaport.spribegaming.com` only: `.header .header__balance span:nth-child(1)` & `span:nth-child(2)`; `internal/worker/scripts/read-balance.js`, isolated world `supervisorBalance` |
 
-Worker lifecycle after session start: `EnterAviator` → optional demo dismiss → **`SetAutoCashout`** → `entry=ready` → scores observer.
+Worker lifecycle after session start: `EnterAviator` → optional demo dismiss → **`SetAutoCashout`** → **`SetBetAmount`** → `entry=ready` → scores observer + `RunStrategy` (`VerifyBetPane`).
 
 ## Why `chromedp.Targets` lies (sometimes)
 
@@ -93,6 +94,7 @@ Historical failure modes:
 | Variable | Effect |
 |----------|--------|
 | `SUPERVISOR_AUTOCASHOUT_DEBUG=1` | Instance log: `cdp target`, `frame_tree pick=`, `step=`, `dom_wait_ms=` |
+| `SUPERVISOR_BETAMOUNT_DEBUG=1` | Instance log: `betamount:` `cdp target`, `frame_tree pick=`, `step=`, `dom_wait_ms=` (also enabled when `SUPERVISOR_AUTOCASHOUT_DEBUG=1`) |
 | `SUPERVISOR_SCORES_DEBUG=1` | Scores refresh instrumentation when enabled in worker (see bug history) |
 | `SUPERVISOR_BALANCE_DEBUG=1` | Instance log: `aviaport` target/frame picks and eval errors for `session info` balance |
 

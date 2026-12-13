@@ -45,8 +45,14 @@ type standIn struct {
 	currency          string
 	aviaportFrame     bool
 	breakPane         bool
+	breakBetAmount    bool
 	noBet             bool
 	rejectAutoCashout bool
+	rejectBetAmount   bool
+	betDefault        string
+	minBet            float64
+	maxBet            float64
+	betCommaDecimal   bool
 	visibleCap        int
 	mu                sync.Mutex
 	hits              []standInHit
@@ -99,9 +105,12 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/supervisor-pane-state" {
 		s.mu.Lock()
 		broken := s.breakPane
+		breakBet := s.breakBetAmount
 		s.mu.Unlock()
 		if broken {
 			fmt.Fprint(w, "break")
+		} else if breakBet {
+			fmt.Fprint(w, "break-bet")
 		} else {
 			fmt.Fprint(w, "ok")
 		}
@@ -146,8 +155,16 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	s.paths = append(s.paths, r.URL.Path)
 	history := append([]string(nil), s.history...)
 	noBet := s.noBet
-	breakPane := s.breakPane
 	rejectAC := s.rejectAutoCashout
+	paneCfg := standInBetPaneConfig{
+		noBet:             noBet,
+		rejectAutoCashout: rejectAC,
+		rejectBetAmount:   s.rejectBetAmount,
+		betDefault:        s.betDefault,
+		minBet:            s.minBet,
+		maxBet:            s.maxBet,
+		betCommaDecimal:   s.betCommaDecimal,
+	}
 	bal := s.balance
 	cur := s.currency
 	aviaportFrame := s.aviaportFrame
@@ -177,7 +194,7 @@ setInterval(async () => {
 	}
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithReject(noBet, breakPane, rejectAC))
+		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithConfig(paneCfg))
 		return
 	}
 	if r.URL.Query().Get("frame") == "live" {
@@ -196,7 +213,7 @@ setInterval(async () => {
 }, 150);
 </script>`, html.EscapeString(bal), html.EscapeString(cur))
 		}
-		fmt.Fprintf(w, `<!doctype html><html><body>%s<app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, balHeader, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithReject(noBet, breakPane, rejectAC))
+		fmt.Fprintf(w, `<!doctype html><html><body>%s<app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, balHeader, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithConfig(paneCfg))
 		return
 	}
 	if r.URL.Query().Get("frame") == "configerr" {
@@ -400,25 +417,55 @@ func cookiePresent(header, name, value string) bool {
 	return false
 }
 
-// betControlHTML matches internal/worker/scripts/setting-autocashout.js selectors.
+type standInBetPaneConfig struct {
+	noBet             bool
+	rejectAutoCashout bool
+	rejectBetAmount   bool
+	betDefault        string
+	minBet            float64
+	maxBet            float64
+	betCommaDecimal   bool
+}
+
+// betControlHTML matches internal/worker/scripts/setting-autocashout.js and setting-bet-amount.js selectors.
 func betControlHTML(noBet, breakPane bool) string {
 	return betControlHTMLWithReject(noBet, breakPane, false)
 }
 
 func betControlHTMLWithReject(noBet, _ bool, rejectAutoCashout bool) string {
+	return betControlHTMLWithConfig(standInBetPaneConfig{
+		noBet:             noBet,
+		rejectAutoCashout: rejectAutoCashout,
+	})
+}
+
+func betControlHTMLWithConfig(cfg standInBetPaneConfig) string {
 	disabled := ""
-	if noBet {
+	if cfg.noBet {
 		disabled = " disabled"
 	}
 	rejectJS := ""
-	if rejectAutoCashout {
+	if cfg.rejectAutoCashout {
 		rejectJS = "this.value = '';"
+	}
+	betDefault := cfg.betDefault
+	if betDefault == "" {
+		betDefault = "1.00"
+	}
+	rejectBetJS := "false"
+	if cfg.rejectBetAmount {
+		rejectBetJS = "true"
+	}
+	commaJS := "false"
+	if cfg.betCommaDecimal {
+		commaJS = "true"
 	}
 	return fmt.Sprintf(`<div class="controls"><app-bet-control>
 <div class="navigation-switcher"><button type="button">Manual</button><button type="button" id="auto-tab">Auto</button></div>
 <div class="second-row d-none" id="auto-row"></div>
 <div class="cashout-block"><div class="cash-out-switcher"><app-ui-switcher><div class="off" id="cash-sw"></div></app-ui-switcher></div></div>
 <div class="cashout-spinner"><app-spinner><div class="input"><input id="cash-in" /></div></app-spinner></div>
+<div class="spinner big"><app-spinner><div class="input"><input id="bet-in" value="%s" /></div></app-spinner></div>
 <button class="btn btn-success bet" type="button"%s>Bet</button>
 </app-bet-control></div>
 <script>
@@ -440,17 +487,46 @@ document.getElementById('cash-in').addEventListener('input', function () {
   ping('autocashout-pane', 'automatic=' + automatic + ';switch=' + swState + ';multiplier=' + (this.value || ''));
   ping('autocashout', this.value);
 });
+(function () {
+  const betIn = document.getElementById('bet-in');
+  const rejectBet = %s;
+  const minBet = %g;
+  const maxBet = %g;
+  const useComma = %s;
+  function settleBet() {
+    if (rejectBet) {
+      betIn.value = '';
+      ping('bet-amount', betIn.value);
+      return;
+    }
+    let v = parseFloat(String(betIn.value || '').trim().replace(',', '.'));
+    if (!Number.isFinite(v)) {
+      ping('bet-amount', betIn.value);
+      return;
+    }
+    if (minBet > 0 && v < minBet) v = minBet;
+    if (maxBet > 0 && v > maxBet) v = maxBet;
+    let out = v.toFixed(2);
+    if (useComma) out = out.replace('.', ',');
+    betIn.value = out;
+    ping('bet-amount', betIn.value);
+  }
+  betIn.addEventListener('blur', settleBet);
+})();
 document.querySelector('.btn.btn-success.bet').addEventListener('click', () => ping('bet-placed', '1'));
 setInterval(async () => {
   try {
     const r = await fetch('/supervisor-pane-state');
-    if ((await r.text()) === 'break') {
+    const st = await r.text();
+    if (st === 'break') {
       document.getElementById('cash-sw').classList.add('off');
       document.getElementById('cash-in').value = '';
+    } else if (st === 'break-bet') {
+      document.getElementById('bet-in').value = '999.00';
     }
   } catch (e) {}
 }, 300);
-</script>`, disabled, rejectJS)
+</script>`, html.EscapeString(betDefault), disabled, rejectJS, rejectBetJS, cfg.minBet, cfg.maxBet, commaJS)
 }
 
 func writeSession(t *testing.T, body string) string {
