@@ -55,6 +55,7 @@ func newRoot() *cobra.Command {
 	root.AddCommand(newStartCmd())
 	root.AddCommand(newStatusCmd())
 	root.AddCommand(newStopCmd())
+	root.AddCommand(newCasinosCmd())
 	root.AddCommand(newScreenshotCmd())
 	root.AddCommand(newHTMLCmd())
 	root.AddCommand(newWatchCmd())

@@ -50,3 +50,72 @@ func TestCatalogRejectsNonIdentifiers(t *testing.T) {
 		}
 	}
 }
+
+func isLowerASCII(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 'a' || s[i] > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+func TestCatalogListMatchesLookupAndIdentifiers(t *testing.T) {
+	list := casino.List()
+	if len(list) != 2 {
+		t.Fatalf("expected 2 casinos, got %d: %+v", len(list), list)
+	}
+	if list[0].ID != "brazino" || list[1].ID != "onewin" {
+		t.Fatalf("expected sorted [brazino, onewin], got [%s, %s]", list[0].ID, list[1].ID)
+	}
+	for _, c := range list {
+		if !isLowerASCII(c.ID) {
+			t.Fatalf("casino ID %q violates lowercase ASCII rule", c.ID)
+		}
+		for _, g := range c.AvailableGames() {
+			if !isLowerASCII(g) {
+				t.Fatalf("game ID %q on casino %q violates lowercase ASCII rule", g, c.ID)
+			}
+		}
+		lookedUp, err := casino.Lookup(c.ID)
+		if err != nil {
+			t.Fatalf("Lookup(%q): %v", c.ID, err)
+		}
+		if lookedUp.ID != c.ID || lookedUp.Page != c.Page || lookedUp.Game != c.Game {
+			t.Fatalf("List entry %+v != Lookup %+v", c, lookedUp)
+		}
+	}
+	// Mutating returned slice must not affect subsequent List() calls.
+	list[0].ID = "tampered"
+	again := casino.List()
+	if again[0].ID != "brazino" {
+		t.Fatalf("List() did not return defensive copy, got %q", again[0].ID)
+	}
+}
+
+func TestCasinoAvailableGames(t *testing.T) {
+	if got := (casino.Casino{ID: "empty"}).AvailableGames(); len(got) != 0 {
+		t.Fatalf("expected no games, got %v", got)
+	}
+	if got := (casino.Casino{ID: "single", Game: "aviator"}).AvailableGames(); len(got) != 1 || got[0] != "aviator" {
+		t.Fatalf("expected [aviator], got %v", got)
+	}
+	multi := casino.Casino{
+		ID:    "multi",
+		Game:  "spaceman",
+		Games: []string{"crash", "aviator", "spaceman", "", "aviator"},
+	}
+	got := multi.AvailableGames()
+	want := []string{"aviator", "crash", "spaceman"}
+	if len(got) != len(want) {
+		t.Fatalf("want %v, got %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("want %v, got %v", want, got)
+		}
+	}
+}
