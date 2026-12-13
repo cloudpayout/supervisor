@@ -1,6 +1,7 @@
 package unit
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -169,5 +170,75 @@ func TestSessionFileRules(t *testing.T) {
 	}
 	if defaults.Currency != "" || defaults.Demo || defaults.Locale != "" || defaults.AutoCashout != 0 || defaults.BetAmount != 2 {
 		t.Fatalf("defaults %+v", defaults)
+	}
+}
+
+func TestSessionSnapshotRoundTripAndValidation(t *testing.T) {
+	secret := "snapshot-secret-cookie-value"
+	exp := time.Date(2027, 2, 3, 4, 5, 6, 0, time.UTC)
+	snap := session.Snapshot{
+		HasSession: true,
+		Casino:     "onewin",
+		Cookies: []session.Cookie{
+			{Name: "auth", Value: secret, Domain: "127.0.0.1", Path: "/", Expires: &exp, Secure: true, HTTPOnly: true, SameSite: "Lax"},
+		},
+		Prefs: session.PlayPreferences{
+			Currency:    "USD",
+			Demo:        true,
+			Locale:      "en",
+			AutoCashout: 2.15,
+			Strategy:    "fivelow",
+		},
+		PageOverride: "http://127.0.0.1:9999/",
+	}
+
+	raw, err := session.EncodeSnapshot(snap)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	got, err := session.DecodeSnapshot(raw)
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if !got.HasSession || got.Casino != "onewin" || len(got.Cookies) != 1 || got.Cookies[0].Value != secret {
+		t.Fatalf("unexpected decoded snapshot: %+v", got)
+	}
+	if got.Prefs.Strategy != "fivelow" || got.Prefs.AutoCashout != 2.15 || got.PageOverride != "http://127.0.0.1:9999/" {
+		t.Fatalf("unexpected prefs/override: %+v", got)
+	}
+	secrets := got.CookieSecrets()
+	if len(secrets) != 1 || secrets[0] != secret {
+		t.Fatalf("CookieSecrets: %v", secrets)
+	}
+
+	blankRaw, err := session.EncodeSnapshot(session.Snapshot{HasSession: false})
+	if err != nil {
+		t.Fatalf("encode blank: %v", err)
+	}
+	blank, err := session.DecodeSnapshot(blankRaw)
+	if err != nil || blank.HasSession || len(blank.CookieSecrets()) != 0 {
+		t.Fatalf("unexpected blank snapshot: %+v err=%v", blank, err)
+	}
+
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+	}{
+		{"empty", nil},
+		{"missing casino", []byte(`{"has_session":true,"cookies":[{"Name":"a","Value":"b"}]}`)},
+		{"unknown casino", []byte(`{"has_session":true,"casino":"unknown","cookies":[{"Name":"a","Value":"b"}]}`)},
+		{"empty cookies", []byte(`{"has_session":true,"casino":"onewin","cookies":[]}`)},
+		{"empty cookie name", []byte(`{"has_session":true,"casino":"onewin","cookies":[{"Name":"","Value":"` + secret + `"}]}`)},
+		{"empty cookie value", []byte(`{"has_session":true,"casino":"onewin","cookies":[{"Name":"a","Value":""}]}`)},
+		{"missing strategy", []byte(`{"has_session":true,"casino":"onewin","cookies":[{"Name":"a","Value":"b"}],"prefs":{"AutoCashout":2.0}}`)},
+		{"unknown strategy", []byte(`{"has_session":true,"casino":"onewin","cookies":[{"Name":"a","Value":"b"}],"prefs":{"AutoCashout":2.0,"Strategy":"missing"}}`)},
+		{"unknown field", []byte(`{"has_session":false,"extra":1}`)},
+		{"oversize", bytes.Repeat([]byte{' '}, session.MaxSnapshotBytes+1)},
+	} {
+		if _, err := session.DecodeSnapshot(tc.raw); err == nil {
+			t.Fatalf("%s: expected error", tc.name)
+		} else if strings.Contains(err.Error(), secret) {
+			t.Fatalf("%s: error leaked cookie value: %v", tc.name, err)
+		}
 	}
 }

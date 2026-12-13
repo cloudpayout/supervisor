@@ -25,7 +25,7 @@ func Plan(doc *Document, now time.Time, alive func(int) bool) []Reap {
 	for _, inst := range doc.Instances {
 		ownerUp := inst.OwnerPID > 0 && alive(inst.OwnerPID)
 		browserUp := inst.BrowserPID > 0 && alive(inst.BrowserPID)
-		age := now.Sub(inst.CreatedAt)
+		age := now.Sub(inst.StartingSince())
 
 		if inst.State == StateStarting && age > StartingTimeout {
 			out = append(out, reapOf(inst, ownerUp, browserUp))

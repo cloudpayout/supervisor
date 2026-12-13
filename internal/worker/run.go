@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -26,9 +27,41 @@ import (
 	"github.com/cloudpayout/supervisor/internal/strategy"
 )
 
+// RunOptions configures worker.RunWithOptions.
+type RunOptions struct {
+	SessionFile  string
+	SessionStdin bool
+	LogPath      string
+	Reloaded     bool
+}
+
 // Run owns one chromedp session until the browser exits or SIGTERM arrives.
 // sessionFile is empty for a blank start, which still opens about:blank (FR-010 of feature 001).
 func Run(reg registry.Store, id, sessionFile, logPath string) error {
+	return RunWithOptions(reg, id, RunOptions{
+		SessionFile: sessionFile,
+		LogPath:     logPath,
+	})
+}
+
+// RunWithOptions owns one chromedp session, supporting both --session-file and --session-stdin handoff (031).
+func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
+	if opts.SessionFile != "" && opts.SessionStdin {
+		return fmt.Errorf("cannot use both --session-file and --session-stdin")
+	}
+	var stdinSnap session.Snapshot
+	if opts.SessionStdin {
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, session.MaxSnapshotBytes+1))
+		_ = os.Stdin.Close()
+		if err != nil {
+			return fmt.Errorf("read session stdin: %w", err)
+		}
+		stdinSnap, err = session.DecodeSnapshot(raw)
+		if err != nil {
+			return err
+		}
+	}
+
 	var inst registry.Instance
 	err := reg.View(func(doc *registry.Document) error {
 		i := doc.Find(id)
@@ -41,16 +74,24 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 	if err != nil {
 		return err
 	}
+	logPath := opts.LogPath
 	if logPath == "" {
 		logPath = inst.LogPath
 	}
-	sink, err := logfmt.Open(logPath, cookieSecrets(sessionFile))
+	secrets := cookieSecrets(opts.SessionFile)
+	if opts.SessionStdin {
+		secrets = stdinSnap.CookieSecrets()
+	}
+	sink, err := logfmt.Open(logPath, secrets)
 	if err != nil {
 		return err
 	}
 	defer sink.Close()
 	if _, err := logfmt.AttachProcessStreams(sink); err != nil {
 		return err
+	}
+	if opts.Reloaded {
+		sink.Notice("instance reloaded")
 	}
 	sink.Notice("worker started")
 	sink.Notice("scores socket handler v2")
@@ -75,10 +116,30 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			time.Sleep(100 * time.Millisecond)
 		}
 		browser.RemoveProfile(inst.ProfileDir)
-		_ = remove(reg, id)
+		_ = removeOwned(reg, id, os.Getpid())
 	}()
 
-	page, cookies, prefs, err := openTarget(inst.Casino, sessionFile)
+	var page string
+	var cookies []session.Cookie
+	var prefs session.PlayPreferences
+	var activeSnap session.Snapshot
+	if opts.SessionStdin {
+		page, cookies, prefs, err = openTargetFromSnapshot(inst.Casino, stdinSnap)
+		activeSnap = stdinSnap
+	} else {
+		page, cookies, prefs, err = openTarget(inst.Casino, opts.SessionFile)
+		if err == nil {
+			if opts.SessionFile != "" {
+				activeSnap = session.Snapshot{
+					HasSession:   true,
+					Casino:       inst.Casino,
+					Cookies:      cookies,
+					Prefs:        prefs,
+					PageOverride: os.Getenv("SUPERVISOR_PAGE_URL"),
+				}
+			}
+		}
+	}
 	if err != nil {
 		sink.Error(err.Error())
 		return err
@@ -98,7 +159,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		)
 	}
 	if err := chromedp.Do(taskCtx, open...); err != nil {
-		if sessionFile == "" {
+		if !activeSnap.HasSession {
 			sink.Error(err.Error())
 			return fmt.Errorf("open about:blank: %w", err)
 		}
@@ -117,7 +178,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 	}
 	socketPath := layout.CaptureSocket(id)
 
-	hasAviator := sessionFile != "" && casinoHasAviator(inst.Casino)
+	hasAviator := activeSnap.HasSession && casinoHasAviator(inst.Casino)
 
 	// The row becomes running before the socket exists, so a starting instance
 	// has no listener (FR-010). The CLI retries the dial inside its 15-second budget.
@@ -184,6 +245,9 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 				saveCtx, cancel := context.WithTimeout(taskCtx, 12*time.Second)
 				defer cancel()
 				return CollectHTMLBundle(saveCtx)
+			},
+			SessionConfig: func() ([]byte, error) {
+				return session.EncodeSnapshot(activeSnap)
 			},
 			Watch: func(conn net.Conn, fps int) {
 				// 018 FR-004: loopback MJPEG until CLI disconnect or worker shutdown.
@@ -314,6 +378,30 @@ func cookieSecrets(sessionFile string) []string {
 	return out
 }
 
+func openTargetFromSnapshot(casinoID string, snap session.Snapshot) (string, []session.Cookie, session.PlayPreferences, error) {
+	if !snap.HasSession {
+		return "about:blank", nil, session.PlayPreferences{}, nil
+	}
+	if casinoID == "" {
+		return "", nil, session.PlayPreferences{}, fmt.Errorf("session snapshot requires a casino on the instance")
+	}
+	if snap.Casino != casinoID {
+		return "", nil, session.PlayPreferences{}, fmt.Errorf("session snapshot casino %q does not match instance %q", snap.Casino, casinoID)
+	}
+	page, err := casino.StartURL(casinoID, snap.Prefs.Locale)
+	if err != nil {
+		return "", nil, session.PlayPreferences{}, err
+	}
+	override := snap.PageOverride
+	if override == "" {
+		override = os.Getenv("SUPERVISOR_PAGE_URL")
+	}
+	if override != "" {
+		page = standInPage(override, snap.Prefs.Locale)
+	}
+	return page, snap.Cookies, snap.Prefs, nil
+}
+
 func openTarget(casinoID, sessionFile string) (string, []session.Cookie, session.PlayPreferences, error) {
 	if sessionFile == "" {
 		return "about:blank", nil, session.PlayPreferences{}, nil
@@ -437,10 +525,13 @@ func waitForSocket(path string, failed <-chan struct{}) error {
 	return fmt.Errorf("capture socket not ready")
 }
 
-func remove(reg registry.Store, id string) error {
+func removeOwned(reg registry.Store, id string, ownerPID int) error {
 	return reg.Update(func(doc *registry.Document) error {
 		i := doc.Find(id)
 		if i < 0 {
+			return nil
+		}
+		if doc.Instances[i].OwnerPID != 0 && doc.Instances[i].OwnerPID != ownerPID {
 			return nil
 		}
 		doc.Instances = append(doc.Instances[:i], doc.Instances[i+1:]...)

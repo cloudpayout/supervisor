@@ -15,7 +15,9 @@ func newWorkerCmd() *cobra.Command {
 	var id string
 	var headless bool
 	var sessionFile string
+	var sessionStdin bool
 	var logPath string
+	var reloaded bool
 	run := &cobra.Command{
 		Use:    "run",
 		Hidden: true,
@@ -24,14 +26,21 @@ func newWorkerCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return worker.Run(store, id, sessionFile, logPath)
+			return worker.RunWithOptions(store, id, worker.RunOptions{
+				SessionFile:  sessionFile,
+				SessionStdin: sessionStdin,
+				LogPath:      logPath,
+				Reloaded:     reloaded,
+			})
 		},
 	}
 	run.Flags().StringVar(&id, "id", "", "instance id")
 	run.Flags().BoolVar(&headless, "headless", false, "headless mode")
 	// FR-001: the worker receives the session file path, not the document.
 	run.Flags().StringVar(&sessionFile, "session-file", "", "path to the session file")
+	run.Flags().BoolVar(&sessionStdin, "session-stdin", false, "read session snapshot from stdin")
 	run.Flags().StringVar(&logPath, "log-path", "", "instance log file")
+	run.Flags().BoolVar(&reloaded, "reloaded", false, "instance was reloaded")
 	_ = run.MarkFlagRequired("id")
 	_ = run.MarkFlagRequired("log-path")
 	workerCmd.AddCommand(run)

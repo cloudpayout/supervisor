@@ -16,17 +16,20 @@ import (
 
 const maxPNG = 32 << 20
 const maxBundle = 64 << 20
+const maxSessionConfig = 4 << 20
+const SessionConfigSocketBudget = 5 * time.Second
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G'}
 
-// CaptureHandlers serves CAPTURE, SCORES, BALANCE, HTML_SAVE, and optional WATCH on one unix socket (003, 018, 022, 023, 028).
+// CaptureHandlers serves CAPTURE, SCORES, BALANCE, HTML_SAVE, SESSION_CONFIG, and optional WATCH on one unix socket (003, 018, 022, 023, 028, 031).
 type CaptureHandlers struct {
-	Capture  func(context.Context) ([]byte, error)
-	Scores   func() ([]byte, error)
-	Balance  func(context.Context) ([]byte, error)
-	HTMLSave func(context.Context) ([]byte, error)
-	Watch    func(conn net.Conn, fps int)
-	Gate     *WatchGate
+	Capture       func(context.Context) ([]byte, error)
+	Scores        func() ([]byte, error)
+	Balance       func(context.Context) ([]byte, error)
+	HTMLSave      func(context.Context) ([]byte, error)
+	SessionConfig func() ([]byte, error)
+	Watch         func(conn net.Conn, fps int)
+	Gate          *WatchGate
 }
 
 // ServeCapture listens on a Unix socket and serves CAPTURE and WATCH requests.
@@ -65,11 +68,11 @@ func ServeCapture(ctx context.Context, socketPath string, h CaptureHandlers) err
 			}
 			return err
 		}
-		go serveSocketConn(conn, &mu, capture, h.Scores, h.Balance, h.HTMLSave, h.Watch, h.Gate) // mu: CAPTURE, HTML_SAVE
+		go serveSocketConn(conn, &mu, capture, h.Scores, h.Balance, h.HTMLSave, h.SessionConfig, h.Watch, h.Gate) // mu: CAPTURE, HTML_SAVE
 	}
 }
 
-func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), balance func(context.Context) ([]byte, error), htmlSave func(context.Context) ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
+func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context) ([]byte, error), scores func() ([]byte, error), balance func(context.Context) ([]byte, error), htmlSave func(context.Context) ([]byte, error), sessionConfig func() ([]byte, error), watch func(net.Conn, int), gate *WatchGate) {
 	br := bufio.NewReader(conn)
 	line, err := br.ReadString('\n')
 	if err != nil {
@@ -91,6 +94,10 @@ func serveSocketConn(conn net.Conn, mu *sync.Mutex, capture func(context.Context
 	}
 	if trim == "HTML_SAVE" {
 		serveHTMLSaveConn(conn, mu, htmlSave)
+		return
+	}
+	if trim == "SESSION_CONFIG" {
+		serveSessionConfigConn(conn, sessionConfig)
 		return
 	}
 	if trim == "WATCH_STATUS" {
@@ -204,6 +211,28 @@ func serveHTMLSaveConn(conn net.Conn, mu *sync.Mutex, htmlSave func(context.Cont
 	_, _ = conn.Write(payload)
 }
 
+func serveSessionConfigConn(conn net.Conn, sessionConfig func() ([]byte, error)) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(SessionConfigSocketBudget))
+	if sessionConfig == nil {
+		fmt.Fprintf(conn, "ERR session config unavailable\n")
+		return
+	}
+	body, err := sessionConfig()
+	if err != nil {
+		fmt.Fprintf(conn, "ERR %s\n", oneLine(err.Error()))
+		return
+	}
+	if len(body) == 0 || len(body) > maxSessionConfig {
+		fmt.Fprintf(conn, "ERR session config failed\n")
+		return
+	}
+	if _, err := fmt.Fprintf(conn, "OK %d\n", len(body)); err != nil {
+		return
+	}
+	_, _ = conn.Write(body)
+}
+
 func oneLine(s string) string {
 	s = strings.ReplaceAll(s, "\n", " ")
 	s = strings.ReplaceAll(s, "\r", " ")
@@ -264,6 +293,32 @@ func ReadBundleResponse(r io.Reader) ([]byte, error) {
 	}
 	var n int
 	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n < 0 || n > maxBundle {
+		return nil, fmt.Errorf("bad response")
+	}
+	buf := make([]byte, n)
+	if _, err := io.ReadFull(br, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+// ReadSessionConfigResponse reads a SESSION_CONFIG OK payload or an ERR line (031).
+func ReadSessionConfigResponse(r io.Reader) ([]byte, error) {
+	br := bufio.NewReader(r)
+	line, err := br.ReadString('\n')
+	if err != nil {
+		return nil, err
+	}
+	line = strings.TrimRight(line, "\r\n")
+	if strings.HasPrefix(line, "ERR ") || line == "ERR" {
+		reason := strings.TrimPrefix(line, "ERR")
+		return nil, fmt.Errorf("%s", strings.TrimSpace(reason))
+	}
+	if !strings.HasPrefix(line, "OK ") {
+		return nil, fmt.Errorf("bad response")
+	}
+	var n int
+	if _, err := fmt.Sscanf(line, "OK %d", &n); err != nil || n <= 0 || n > maxSessionConfig {
 		return nil, fmt.Errorf("bad response")
 	}
 	buf := make([]byte, n)
