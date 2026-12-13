@@ -38,6 +38,15 @@ type Cond struct {
 	X    float64
 }
 
+// ActivityState is the operator-visible activity label for a strategy-backed run (029).
+type ActivityState string
+
+const (
+	StateWaiting ActivityState = "waiting"
+	StateCareful ActivityState = "careful"
+	StateBetting ActivityState = "betting"
+)
+
 // Cursor is the runner's place in a program. Rounds counts new multipliers
 // observed while the current block is active.
 type Cursor struct {
@@ -188,6 +197,63 @@ func (p Program) Fire(c *Cursor, scores []float64) bool {
 	}
 	c.Rounds = 0
 	return true
+}
+
+// ActivityState derives whether the active block is waiting or careful from cursor
+// progress and observed round history (specs/029-states FR-003).
+func (p Program) ActivityState(c Cursor, scores []float64) ActivityState {
+	if c.Block < 0 || c.Block >= len(p.Blocks) {
+		return StateWaiting
+	}
+	b := p.Blocks[c.Block]
+	remainingWait := max(0, b.WaitRounds-c.Rounds)
+
+	var multiStreaks []Cond
+	for _, cond := range b.Conds {
+		if cond.Kind == "last_below" && cond.K >= 2 {
+			multiStreaks = append(multiStreaks, cond)
+		}
+	}
+	if len(multiStreaks) > 0 {
+		for _, cond := range multiStreaks {
+			if trailingBelow(scores, cond.X) < 1 || remainingWait > cond.K-1 {
+				continue
+			}
+			brokenLarger := false
+			for _, other := range b.Conds {
+				if other.Kind == "last_below" && other.K >= cond.K && trailingBelow(scores, other.X) == 0 {
+					brokenLarger = true
+					break
+				}
+			}
+			if !brokenLarger {
+				return StateCareful
+			}
+		}
+		return StateWaiting
+	}
+	if len(b.Conds) == 0 {
+		if b.WaitRounds <= 1 || c.Rounds >= 1 {
+			return StateCareful
+		}
+		return StateWaiting
+	}
+	if remainingWait <= 1 {
+		return StateCareful
+	}
+	return StateWaiting
+}
+
+func trailingBelow(scores []float64, threshold float64) int {
+	n := 0
+	for i := len(scores) - 1; i >= 0; i-- {
+		if scores[i] < threshold {
+			n++
+		} else {
+			break
+		}
+	}
+	return n
 }
 
 func (b Block) match(scores []float64, roundsSeen int) bool {

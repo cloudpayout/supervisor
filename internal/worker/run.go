@@ -211,6 +211,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
 		}
+		initialState := string(prog.ActivityState(strategy.Cursor{}, nil))
 		scores.BeginSessionRecording()
 		seedCtx, seedCancel := context.WithTimeout(taskCtx, scoresBaselineSeedBudget)
 		scores.Refresh(seedCtx)
@@ -222,6 +223,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			}
 			doc.Instances[i].Entry = "ready"
 			doc.Instances[i].Strategy = prog.Name
+			doc.Instances[i].ActivityState = initialState
 			return nil
 		}); err != nil {
 			sink.Error(err.Error())
@@ -236,7 +238,17 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 			scores.pollScores(taskCtx)
 		}()
 		go scores.pollKnownTargets(taskCtx)
-		go RunStrategy(taskCtx, prog, prefs.AutoCashout, scores, taskCancel, sink.Notice)
+		onState := func(st strategy.ActivityState) {
+			_ = reg.Update(func(doc *registry.Document) error {
+				i := doc.Find(id)
+				if i < 0 {
+					return nil
+				}
+				doc.Instances[i].ActivityState = string(st)
+				return nil
+			})
+		}
+		go RunStrategy(taskCtx, prog, prefs.AutoCashout, scores, taskCancel, sink.Notice, onState)
 	}
 
 	<-taskCtx.Done()

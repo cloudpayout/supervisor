@@ -12,13 +12,49 @@ import (
 
 const strategyPoll = 400 * time.Millisecond
 
+type strategyRunnerDeps struct {
+	pollInterval time.Duration
+	verify       func(context.Context, float64) error
+	placeBet     func(context.Context) error
+	onState      func(strategy.ActivityState)
+}
+
 // RunStrategy evaluates a bundled program against the scores cache until ctx ends.
 // A failed bet or pane drift cancels stop, which tears the instance down.
-func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string)) {
+func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+	runStrategyWithDeps(ctx, prog, multiplier, scores, stop, notice, strategyRunnerDeps{
+		pollInterval: strategyPoll,
+		verify:       VerifyAutoCashout,
+		placeBet:     PlaceBet,
+		onState:      onState,
+	})
+}
+
+func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier float64, scores *ScoresBinding, stop func(), notice func(string), deps strategyRunnerDeps) {
 	debug := os.Getenv("SUPERVISOR_STRATEGY_DEBUG") == "1"
+	pollInterval := deps.pollInterval
+	if pollInterval <= 0 {
+		pollInterval = strategyPoll
+	}
 	var cur strategy.Cursor
 	var lastLen int
-	ticker := time.NewTicker(strategyPoll)
+	lastState := prog.ActivityState(cur, nil)
+	emitState := func(next strategy.ActivityState) {
+		if next == lastState {
+			return
+		}
+		prev := lastState
+		lastState = next
+		if deps.onState != nil {
+			deps.onState(next)
+		}
+		if notice != nil {
+			notice(fmt.Sprintf("strategy state %s -> %s", prev, next))
+		} else {
+			fmt.Fprintf(os.Stderr, "strategy state %s -> %s\n", prev, next)
+		}
+	}
+	ticker := time.NewTicker(pollInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -45,24 +81,27 @@ func RunStrategy(ctx context.Context, prog strategy.Program, multiplier float64,
 		if debug {
 			fmt.Fprintf(os.Stderr, "strategy scores=%v\n", msg.Scores)
 		}
-		if err := VerifyAutoCashout(ctx, multiplier); err != nil {
+		if err := deps.verify(ctx, multiplier); err != nil {
 			fmt.Fprintf(os.Stderr, "strategy drift %v\n", err)
 			stop()
 			return
 		}
 		if cur.Block >= len(prog.Blocks) {
+			emitState(strategy.StateWaiting)
 			continue
 		}
 		cur.Rounds += len(msg.Scores) - prevLen
 		values := strategy.ParseMultipliers(msg.Scores)
 		if !prog.Fire(&cur, values) {
+			emitState(prog.ActivityState(cur, values))
 			continue
 		}
-		if err := PlaceBet(ctx); err != nil {
+		if err := deps.placeBet(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "strategy bet err %v\n", err)
 			stop()
 			return
 		}
+		emitState(strategy.StateBetting)
 		if notice != nil {
 			notice("strategy bet placed")
 		} else {
