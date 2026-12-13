@@ -17,6 +17,9 @@ func TestSessionInfoHelp(t *testing.T) {
 			t.Fatalf("help missing %q:\n%s", want, stdout)
 		}
 	}
+	if strings.Contains(stdout, "onewin instance") {
+		t.Fatalf("help still restricts balance to onewin: %s", stdout)
+	}
 	if strings.Contains(stdout, "{") && strings.Contains(stdout, "\"casino\"") {
 		t.Fatalf("help looks like JSON: %s", stdout)
 	}

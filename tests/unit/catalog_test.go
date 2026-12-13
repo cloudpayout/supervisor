@@ -1,7 +1,6 @@
 package unit
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/cloudpayout/supervisor/internal/casino"
@@ -14,6 +13,9 @@ func TestCatalogOneWin(t *testing.T) {
 	}
 	if got.ID != "onewin" || got.Page != "https://1win.com/" || got.Game != "aviator" {
 		t.Fatalf("%+v", got)
+	}
+	if !got.SupportsLocale || !got.SupportsDemo || !got.SupportsCurrencyModal {
+		t.Fatalf("onewin capabilities %+v", got)
 	}
 	if casino.PlayURL("") != "https://1win.com/casino/play/v_spribe:aviator" {
 		t.Fatalf("default play url %s", casino.PlayURL(""))
@@ -28,23 +30,23 @@ func TestCatalogBrazino(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != "brazino" || got.Page != "https://www.brazino777.mx/" || got.Game != "" {
+	if got.ID != "brazino" || got.Page != "https://www.brazino777.mx/" || got.PlayPage != "https://www.brazino777.mx/game/aviator" || got.Game != "aviator" {
 		t.Fatalf("%+v", got)
+	}
+	if got.SupportsLocale || got.SupportsDemo || got.SupportsCurrencyModal {
+		t.Fatalf("brazino must not support locale/demo/currency modal: %+v", got)
 	}
 	url, err := casino.StartURL("brazino", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if url != "https://www.brazino777.mx/" {
-		t.Fatalf("start url %s", url)
-	}
-	if strings.Contains(url, "aviator") {
-		t.Fatalf("brazino start url must be home page, got %s", url)
+	if url != "https://www.brazino777.mx/game/aviator" {
+		t.Fatalf("brazino start url %s", url)
 	}
 }
 
 func TestCatalogRejectsNonIdentifiers(t *testing.T) {
-	for _, id := range []string{"Onewin", "1win.com", "one-win", "one1", "Brazino", "brazino777"} {
+	for _, id := range []string{"Onewin", "1win.com", "one-win", "one1", "Brazino", "brazino777", "www.brazino777.mx", "brazino777.bet.br"} {
 		if _, err := casino.Lookup(id); err == nil {
 			t.Fatalf("accepted %q", id)
 		}

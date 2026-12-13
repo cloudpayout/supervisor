@@ -195,7 +195,8 @@
     setNativeInputValue(input, want);
 
     const valueOK = await observeUntil(() => {
-      const gotNum = parseFloat(String(input.value || "").trim());
+      const normalized = String(input.value || "").trim().replace(",", ".");
+      const gotNum = parseFloat(normalized);
       return Number.isFinite(gotNum) && Math.abs(gotNum - wantNum) <= 0.011;
     }, DOM_WAIT_MS);
     if (!valueOK) {

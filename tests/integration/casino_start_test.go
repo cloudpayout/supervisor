@@ -19,7 +19,7 @@ func TestCasinoStartAppliesCookie(t *testing.T) {
 	} {
 		t.Run(tc.casino, func(t *testing.T) {
 			secret := tc.casino + "-start-secret"
-			page := newStandIn(t, "session-id", secret)
+			page := newCasinoStandIn(t, tc.casino, "session-id", secret)
 			env, regPath := isolatedEnv(t)
 			env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 			file := casinoSessionFileSecure(t, tc.casino, secret)
@@ -34,23 +34,21 @@ func TestCasinoStartAppliesCookie(t *testing.T) {
 				if inst.Headless == nil || !*inst.Headless {
 					t.Fatalf("headless flag not recorded: %+v", inst.Headless)
 				}
-				waitEntry(t, regPath, id, "ready")
 			}
+			waitEntry(t, regPath, id, "ready")
 			if !sawShown(page) {
 				t.Fatalf("stand-in did not show balance: %+v", page.hitsCopy())
 			}
 			assertNoLiveForCasino(t, tc.casino, inst.LogPath)
 
-			withheld := newStandIn(t, "session-id", "other-value")
+			withheld := newCasinoStandIn(t, tc.casino, "session-id", "other-value")
 			env2, reg2 := isolatedEnv(t)
 			env2 = append(env2, "SUPERVISOR_PAGE_URL="+withheld.url)
 			plain := writeSession(t, `{"casino":"`+tc.casino+`"`+sessionData(tc.casino)+`,"cookies":[{"name":"session-id","value":"different","domain":"127.0.0.1","path":"/"}]}`)
 			id2 := startCasino(t, bin, env2, plain)
 			t.Cleanup(func() { stopID(t, bin, env2, id2) })
 			waitRunning(t, reg2, id2)
-			if tc.casino == "onewin" {
-				waitEntry(t, reg2, id2, "ready")
-			}
+			waitEntry(t, reg2, id2, "ready")
 			if sawShown(withheld) {
 				t.Fatalf("withheld page showed balance: %+v", withheld.hitsCopy())
 			}

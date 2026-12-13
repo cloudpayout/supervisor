@@ -312,6 +312,9 @@ func ParseMultipliers(raw []string) []float64 {
 	out := make([]float64, 0, len(raw))
 	for _, s := range raw {
 		s = strings.TrimSpace(strings.TrimSuffix(strings.ToLower(s), "x"))
+		if !strings.Contains(s, ".") && strings.Count(s, ",") == 1 {
+			s = strings.ReplaceAll(s, ",", ".")
+		}
 		v, err := strconv.ParseFloat(s, 64)
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 			continue

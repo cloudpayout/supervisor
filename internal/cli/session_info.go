@@ -41,7 +41,7 @@ func newSessionInfoCmd() *cobra.Command {
 strategy is the bundled name for a strategy-backed run, or null.
 date is UTC as YYYY-MM-DD HH:MM.
 state is the current strategy activity (waiting, careful, betting), or null when no strategy is active.
-balance shows the current account balance for a running, Aviator-ready onewin instance, or null when unavailable.
+balance shows the current account balance for a running, Aviator-ready instance, or null when unavailable.
 A missing instance ID is a usage error. An unknown ID is not found.
 Success writes only those lines to standard output. Failures leave standard output empty.`,
 		Args: cobra.ExactArgs(1),
@@ -82,7 +82,7 @@ func FormatSessionInfo(inst registry.Instance, balance string) string {
 }
 
 func sessionBalanceEligible(inst registry.Instance) bool {
-	if inst.State != registry.StateRunning || inst.Casino != "onewin" || inst.Entry != "ready" {
+	if inst.State != registry.StateRunning || inst.Entry != "ready" || inst.Casino == "" {
 		return false
 	}
 	found, err := casino.Lookup(inst.Casino)

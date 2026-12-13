@@ -54,13 +54,13 @@ func TestCasinoScreenshotShowsBalance(t *testing.T) {
 	t.Run("brazino", func(t *testing.T) {
 		secret := "brazino-shot-secret"
 		env, regPath := isolatedEnv(t)
-		page := newStandIn(t, "session-id", secret)
+		page := newCasinoStandIn(t, "brazino", "session-id", secret)
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := casinoSessionFile(t, "brazino", secret)
 		id := startCasino(t, bin, env, file)
 		t.Cleanup(func() { stopID(t, bin, env, id) })
 		before := waitRunning(t, regPath, id)
-		waitRunning(t, regPath, id)
+		waitEntry(t, regPath, id, "ready")
 		assertStatusRunning(t, bin, env, id)
 		assertScreenshotBalance(t, bin, env, regPath, before, id, secret, 255, 0, 0)
 	})

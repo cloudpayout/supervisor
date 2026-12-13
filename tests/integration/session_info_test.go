@@ -47,11 +47,11 @@ func TestSessionInfoCasinoStandIn(t *testing.T) {
 		game   string
 	}{
 		{casino: "onewin", game: "aviator"},
-		{casino: "brazino", game: "null"},
+		{casino: "brazino", game: "aviator"},
 	} {
 		t.Run(tc.casino, func(t *testing.T) {
 			secret := tc.casino + "-info-secret"
-			page := newStandIn(t, "session-id", secret)
+			page := newCasinoStandIn(t, tc.casino, "session-id", secret)
 			env, regPath := isolatedEnv(t)
 			env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 			file := casinoSessionFileSecure(t, tc.casino, secret)
@@ -100,7 +100,7 @@ func TestSessionInfoSeededRows(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("brazino exit %d stderr %q stdout %q", code, stderr, stdout)
 	}
-	if stdout != "casino: brazino\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\nbalance: null\n" {
+	if stdout != "casino: brazino\ngame: aviator\nstrategy: null\n"+wantDate+"\nstate: null\nbalance: null\n" {
 		t.Fatalf("brazino stdout %q", stdout)
 	}
 

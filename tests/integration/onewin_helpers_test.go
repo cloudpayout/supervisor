@@ -30,6 +30,7 @@ type standIn struct {
 	url               string
 	name              string
 	value             string
+	directLaunch      bool
 	blockReady        bool
 	slowEntry         bool
 	delayCurrencyMS   int
@@ -45,6 +46,7 @@ type standIn struct {
 	aviaportFrame     bool
 	breakPane         bool
 	noBet             bool
+	rejectAutoCashout bool
 	visibleCap        int
 	mu                sync.Mutex
 	hits              []standInHit
@@ -145,6 +147,7 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	history := append([]string(nil), s.history...)
 	noBet := s.noBet
 	breakPane := s.breakPane
+	rejectAC := s.rejectAutoCashout
 	bal := s.balance
 	cur := s.currency
 	aviaportFrame := s.aviaportFrame
@@ -174,12 +177,26 @@ setInterval(async () => {
 	}
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(noBet, breakPane))
+		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithReject(noBet, breakPane, rejectAC))
 		return
 	}
 	if r.URL.Query().Get("frame") == "live" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><html><body><app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(noBet, breakPane))
+		balHeader := ""
+		if !aviaportFrame && (bal != "" || cur != "") {
+			balHeader = fmt.Sprintf(`<app-header><div class="balance"><span class="amount" id="live-bal">%s</span><span class="currency" id="live-cur">%s</span></div></app-header>
+<script>
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-balance');
+    const d = await r.json();
+    document.getElementById('live-bal').textContent = d.balance || '';
+    document.getElementById('live-cur').textContent = d.currency || '';
+  } catch (e) {}
+}, 150);
+</script>`, html.EscapeString(bal), html.EscapeString(cur))
+		}
+		fmt.Fprintf(w, `<!doctype html><html><body>%s<app-game><header class="header__game-logo">aviator</header></app-game>%s%s</body></html>`, balHeader, payoutsHTML(history, delayMS, pillMS), betControlHTMLWithReject(noBet, breakPane, rejectAC))
 		return
 	}
 	if r.URL.Query().Get("frame") == "configerr" {
@@ -229,6 +246,42 @@ setInterval(async () => {
 	aviaportStr := "false"
 	if aviaportFrame {
 		aviaportStr = "true"
+	}
+	if s.directLaunch {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!doctype html><html><head><style>html,body{margin:0;width:100%%;height:100%%;background:%s}</style></head><body>
+%s
+<div class="aviator-shell" style="width:120px;height:40px">wrapper</div>
+<iframe data-supervisor-game-frame id="game" style="width:20px;height:20px;border:0" src="about:blank"></iframe>
+<script>
+const block = %s;
+const delay = %d;
+const liveShell = %s;
+const configErr = %s;
+const aviaportFrame = %s;
+function reveal() {
+  if (block) return;
+  const frame = document.getElementById('game');
+  const src = new URL(location.href);
+  frame.style.width = '640px';
+  frame.style.height = '480px';
+  if (configErr) {
+    src.searchParams.set('frame', 'configerr');
+    src.searchParams.set('marker', 'spribelaunch.com/aviator');
+  } else if (aviaportFrame) {
+    src.searchParams.set('frame', 'aviaport');
+  } else if (liveShell) {
+    src.searchParams.set('frame', 'live');
+  } else {
+    src.searchParams.set('frame', '1');
+    src.searchParams.set('marker', 'spribelaunch.com/aviator');
+  }
+  setTimeout(() => { frame.src = src.toString(); }, delay);
+}
+reveal();
+</script>
+</body></html>`, color, body, block, delay, liveShell, configErr, aviaportStr)
+		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html><html><head><style>html,body{margin:0;width:100%%;height:100%%;background:%s}</style></head><body>
@@ -348,10 +401,18 @@ func cookiePresent(header, name, value string) bool {
 }
 
 // betControlHTML matches internal/worker/scripts/setting-autocashout.js selectors.
-func betControlHTML(noBet, _ bool) string {
+func betControlHTML(noBet, breakPane bool) string {
+	return betControlHTMLWithReject(noBet, breakPane, false)
+}
+
+func betControlHTMLWithReject(noBet, _ bool, rejectAutoCashout bool) string {
 	disabled := ""
 	if noBet {
 		disabled = " disabled"
+	}
+	rejectJS := ""
+	if rejectAutoCashout {
+		rejectJS = "this.value = '';"
 	}
 	return fmt.Sprintf(`<div class="controls"><app-bet-control>
 <div class="navigation-switcher"><button type="button">Manual</button><button type="button" id="auto-tab">Auto</button></div>
@@ -371,6 +432,7 @@ document.getElementById('cash-sw').addEventListener('click', function () {
   this.classList.remove('off');
 });
 document.getElementById('cash-in').addEventListener('input', function () {
+  %s
   const row = document.getElementById('auto-row');
   const sw = document.getElementById('cash-sw');
   const automatic = row && !row.classList.contains('d-none') ? '1' : '0';
@@ -388,7 +450,7 @@ setInterval(async () => {
     }
   } catch (e) {}
 }, 300);
-</script>`, disabled)
+</script>`, disabled, rejectJS)
 }
 
 func writeSession(t *testing.T, body string) string {
