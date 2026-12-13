@@ -77,7 +77,12 @@ func TestSessionInfoSeededRows(t *testing.T) {
 		SchemaVersion: 1,
 		Instances: []registry.Instance{
 			{ID: "blank1", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir()},
+			{ID: "braz1", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "brazino"},
 			{ID: "ow1", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin"},
+			{ID: "ow-enter", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin", Entry: "entering"},
+			{ID: "ow-wait", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin", Entry: "ready", Strategy: "fivelow", ActivityState: "waiting"},
+			{ID: "ow-care", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin", Entry: "ready", Strategy: "fivelow", ActivityState: "careful"},
+			{ID: "ow-bet", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin", Entry: "ready", Strategy: "fivelow", ActivityState: "betting"},
 		},
 	}
 	writeRegistry(t, regPath, doc)
@@ -87,16 +92,44 @@ func TestSessionInfoSeededRows(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("blank exit %d stderr %q stdout %q", code, stderr, stdout)
 	}
-	if stdout != "casino: null\ngame: null\nstrategy: null\n"+wantDate+"\n" {
+	if stdout != "casino: null\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\n" {
 		t.Fatalf("blank stdout %q", stdout)
 	}
 
-	stdout, stderr, code = runSessionInfo(t, bin, env, "ow1")
+	stdout, stderr, code = runSessionInfo(t, bin, env, "braz1")
 	if code != 0 || stderr != "" {
-		t.Fatalf("onewin exit %d stderr %q stdout %q", code, stderr, stdout)
+		t.Fatalf("brazino exit %d stderr %q stdout %q", code, stderr, stdout)
 	}
-	if stdout != "casino: onewin\ngame: aviator\nstrategy: null\n"+wantDate+"\n" {
-		t.Fatalf("onewin stdout %q", stdout)
+	if stdout != "casino: brazino\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\n" {
+		t.Fatalf("brazino stdout %q", stdout)
+	}
+
+	for _, id := range []string{"ow1", "ow-enter"} {
+		stdout, stderr, code = runSessionInfo(t, bin, env, id)
+		if code != 0 || stderr != "" {
+			t.Fatalf("%s exit %d stderr %q stdout %q", id, code, stderr, stdout)
+		}
+		if stdout != "casino: onewin\ngame: aviator\nstrategy: null\n"+wantDate+"\nstate: null\n" {
+			t.Fatalf("%s stdout %q", id, stdout)
+		}
+	}
+
+	for _, tc := range []struct {
+		id    string
+		state string
+	}{
+		{"ow-wait", "waiting"},
+		{"ow-care", "careful"},
+		{"ow-bet", "betting"},
+	} {
+		stdout, stderr, code = runSessionInfo(t, bin, env, tc.id)
+		if code != 0 || stderr != "" {
+			t.Fatalf("%s exit %d stderr %q stdout %q", tc.id, code, stderr, stdout)
+		}
+		want := "casino: onewin\ngame: aviator\nstrategy: fivelow\n" + wantDate + "\nstate: " + tc.state + "\n"
+		if stdout != want {
+			t.Fatalf("%s stdout %q want %q", tc.id, stdout, want)
+		}
 	}
 }
 
@@ -133,6 +166,31 @@ func TestSessionInfoRefuse(t *testing.T) {
 	}
 }
 
+func TestStatusColumnsUnchanged(t *testing.T) {
+	bin := supervisorBin(t)
+	env, regPath := isolatedEnv(t)
+	when := time.Now().UTC()
+	writeRegistry(t, regPath, registry.Document{
+		SchemaVersion: 1,
+		Instances: []registry.Instance{
+			{ID: "ow-care", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin", Entry: "entering", Strategy: "fivelow", ActivityState: "careful"},
+		},
+	})
+	stdout, stderr, code := runSupervisor(t, bin, env, "status")
+	if code != 0 || stderr != "" {
+		t.Fatalf("status exit %d stderr %q stdout %q", code, stderr, stdout)
+	}
+	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("status lines: %q", stdout)
+	}
+	fields := strings.Fields(lines[0])
+	wantHeader := []string{"ID", "STATE", "ENTRY", "CPU%", "MEMORY", "NOTE"}
+	if strings.Join(fields, " ") != strings.Join(wantHeader, " ") {
+		t.Fatalf("status header=%v want=%v", fields, wantHeader)
+	}
+}
+
 func runSessionInfo(t *testing.T, bin string, env []string, id string) (stdout, stderr string, code int) {
 	t.Helper()
 	return runSupervisor(t, bin, env, "session", "info", id)
@@ -155,7 +213,7 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 		t.Fatalf("json in stdout: %s", stdout)
 	}
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 4 {
+	if len(lines) != 5 {
 		t.Fatalf("lines %d: %q", len(lines), stdout)
 	}
 	wantStrategy := "strategy: null"
@@ -167,5 +225,15 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 	}
 	if !sessionDateLine.MatchString(lines[3]) {
 		t.Fatalf("date line: %q", lines[3])
+	}
+	wantState := "state: null"
+	if casino == "onewin" && wantStrategy != "strategy: null" {
+		if lines[4] != "state: waiting" && lines[4] != "state: careful" && lines[4] != "state: betting" {
+			t.Fatalf("state line: %q", lines[4])
+		}
+		wantState = lines[4]
+	}
+	if lines[4] != wantState {
+		t.Fatalf("state line: %q want %q", lines[4], wantState)
 	}
 }

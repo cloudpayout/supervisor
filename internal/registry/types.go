@@ -38,6 +38,8 @@ type Instance struct {
 	Entry string `json:"entry,omitempty"`
 	// Strategy is the bundled rule name for a strategy-backed onewin run (025).
 	Strategy string `json:"strategy,omitempty"`
+	// ActivityState is the operator-visible strategy activity (029): waiting, careful, betting, or empty.
+	ActivityState string `json:"activity_state,omitempty"`
 	// MemoryLimitBytes is the optional --memory-limit in bytes (mebibyte parsing). Minimum 1 when set.
 	MemoryLimitBytes uint64 `json:"memory_limit_bytes,omitempty"`
 	// MemoryThresholdPercent is 1–100 when a memory limit is set.

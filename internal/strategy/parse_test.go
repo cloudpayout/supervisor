@@ -153,3 +153,122 @@ func TestParseRejects(t *testing.T) {
 		t.Fatal("uppercase accepted")
 	}
 }
+
+func TestActivityStateFivelow(t *testing.T) {
+	prog, err := Load("fivelow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := prog.ActivityState(Cursor{}, nil); got != StateWaiting {
+		t.Fatalf("initial fivelow: got %q want %q", got, StateWaiting)
+	}
+	if got := prog.ActivityState(Cursor{Rounds: 1}, []float64{2.50}); got != StateWaiting {
+		t.Fatalf("high round: got %q want %q", got, StateWaiting)
+	}
+	// Careful activates on the 1st qualifying low round through 4th.
+	for _, scores := range [][]float64{
+		{1.50},
+		{2.50, 1.50},
+		{1.50, 1.60},
+		{1.50, 1.60, 1.70},
+		{1.50, 1.60, 1.70, 1.80},
+	} {
+		if got := prog.ActivityState(Cursor{Rounds: len(scores)}, scores); got != StateCareful {
+			t.Fatalf("scores %v: got %q want %q", scores, got, StateCareful)
+		}
+	}
+	// Broken streak returns to waiting.
+	if got := prog.ActivityState(Cursor{Rounds: 4}, []float64{1.1, 1.2, 1.3, 2.00}); got != StateWaiting {
+		t.Fatalf("broken streak: got %q want %q", got, StateWaiting)
+	}
+}
+
+func TestActivityStateMultiConditionAndWait(t *testing.T) {
+	// Multi-condition last_below: larger K broken on newest keeps state waiting.
+	multi, err := Parse("when last 2 below 3.00\nwhen last 4 below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := multi.ActivityState(Cursor{Rounds: 1}, []float64{2.50}); got != StateWaiting {
+		t.Fatalf("broken larger k: got %q want %q", got, StateWaiting)
+	}
+	if got := multi.ActivityState(Cursor{Rounds: 1}, []float64{1.50}); got != StateCareful {
+		t.Fatalf("both qualifying: got %q want %q", got, StateCareful)
+	}
+
+	// Multi-condition last_below: only a smaller K is broken -> still careful if larger K qualifies.
+	multiSmallBroken, err := Parse("when last 4 below 3.00\nwhen last 2 below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := multiSmallBroken.ActivityState(Cursor{Rounds: 1}, []float64{2.50}); got != StateCareful {
+		t.Fatalf("only smaller k broken: got %q want %q", got, StateCareful)
+	}
+
+	// Single-round last 1 below X.
+	lastOne, err := Parse("wait rounds 2\nwhen last 1 below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := lastOne.ActivityState(Cursor{Rounds: 0}, nil); got != StateWaiting {
+		t.Fatalf("last 1 wait remaining 2: got %q want %q", got, StateWaiting)
+	}
+	if got := lastOne.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateCareful {
+		t.Fatalf("last 1 wait remaining 1: got %q want %q", got, StateCareful)
+	}
+
+	// Wait + streak: careful only when remainingWait <= k-1.
+	waitStreak, err := Parse("wait rounds 5\nwhen last 3 below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := waitStreak.ActivityState(Cursor{Rounds: 2}, []float64{1.1, 1.2}); got != StateWaiting {
+		t.Fatalf("wait remaining 3 > k-1 (2): got %q want %q", got, StateWaiting)
+	}
+	if got := waitStreak.ActivityState(Cursor{Rounds: 3}, []float64{1.1}); got != StateCareful {
+		t.Fatalf("wait remaining 2 <= k-1 (2) with 1st low: got %q want %q", got, StateCareful)
+	}
+
+	// Wait-only blocks.
+	waitOnly, err := Parse("wait rounds 3\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := waitOnly.ActivityState(Cursor{Rounds: 0}, nil); got != StateWaiting {
+		t.Fatalf("wait-only 0 rounds: got %q want %q", got, StateWaiting)
+	}
+	if got := waitOnly.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateCareful {
+		t.Fatalf("wait-only 1 round: got %q want %q", got, StateCareful)
+	}
+	waitOne, err := Parse("wait rounds 1\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := waitOne.ActivityState(Cursor{Rounds: 0}, nil); got != StateCareful {
+		t.Fatalf("wait-1 initial: got %q want %q", got, StateCareful)
+	}
+
+	// Single-round conditions and bare bet.
+	single, err := Parse("wait rounds 2\nwhen newest below 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := single.ActivityState(Cursor{Rounds: 0}, nil); got != StateWaiting {
+		t.Fatalf("single-round wait 2 remaining: got %q want %q", got, StateWaiting)
+	}
+	if got := single.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateCareful {
+		t.Fatalf("single-round wait 1 remaining: got %q want %q", got, StateCareful)
+	}
+	bare, err := Parse("bet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := bare.ActivityState(Cursor{}, nil); got != StateCareful {
+		t.Fatalf("bare bet: got %q want %q", got, StateCareful)
+	}
+
+	// Completed non-looping strategy returns waiting.
+	if got := bare.ActivityState(Cursor{Block: 1}, []float64{1.5}); got != StateWaiting {
+		t.Fatalf("completed program: got %q want %q", got, StateWaiting)
+	}
+}

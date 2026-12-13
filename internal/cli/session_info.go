@@ -18,15 +18,18 @@ const sessionDateLayout = "2006-01-02 15:04"
 func newSessionInfoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "info [instance-id]",
-		Short: "Print casino, game, strategy, and start time for an instance",
-		Long: `Print four lines for one instance after reconciling the registry.
+		Short: "Print casino, game, strategy, start time, and activity state for an instance",
+		Long: `Print five lines for one instance after reconciling the registry.
 
   casino: onewin
   game: aviator
   strategy: null
   date: 2026-11-26 09:15
+  state: null
 
-strategy is the bundled name for a strategy-backed run, or null. date is UTC as YYYY-MM-DD HH:MM.
+strategy is the bundled name for a strategy-backed run, or null.
+date is UTC as YYYY-MM-DD HH:MM.
+state is the current strategy activity (waiting, careful, betting), or null when no strategy is active.
 A missing instance ID is a usage error. An unknown ID is not found.
 Success writes only those lines to standard output. Failures leave standard output empty.`,
 		Args: cobra.ExactArgs(1),
@@ -40,7 +43,7 @@ Success writes only those lines to standard output. Failures leave standard outp
 	}
 }
 
-// FormatSessionInfo renders the four operator lines (specs/019-session-data FR-005).
+// FormatSessionInfo renders the five operator lines (specs/019-session-data, amended by specs/029-states).
 func FormatSessionInfo(inst registry.Instance) string {
 	casinoID := "null"
 	game := "null"
@@ -54,8 +57,12 @@ func FormatSessionInfo(inst registry.Instance) string {
 	if inst.Strategy != "" {
 		strategyName = inst.Strategy
 	}
+	state := "null"
+	if inst.ActivityState != "" {
+		state = inst.ActivityState
+	}
 	date := inst.CreatedAt.UTC().Format(sessionDateLayout)
-	return fmt.Sprintf("casino: %s\ngame: %s\nstrategy: %s\ndate: %s\n", casinoID, game, strategyName, date)
+	return fmt.Sprintf("casino: %s\ngame: %s\nstrategy: %s\ndate: %s\nstate: %s\n", casinoID, game, strategyName, date, state)
 }
 
 func runSessionInfo(id string) error {
