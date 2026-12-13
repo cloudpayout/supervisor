@@ -21,7 +21,7 @@ Load this skill whenever you touch **entry**, **auto-cashout (024)**, **historic
 |-------|-------------|----------------------------|
 | Casino shell | `1win.*` + `v_spribe:aviator` | **No** for DOM automation (`aviatorTargetURL` is false for play URL in tests) |
 | Aviaport | `aviaport.` | Loader frame — do not configure cashout or read `.payouts-block` here. **Does** host the live account balance (`.header .header__balance`) for `session info` (028) |
-| Aviator-next | `aviator-next` | **Primary** game document (`aviatorTargetPriority` 0) |
+| Aviator-next / Aviator-demo | `aviator-next` / `aviator-demo` | **Primary** game document (`aviatorTargetPriority` 0) |
 
 Stand-in tests use `SUPERVISOR_PAGE_URL` + `frame=1` / `frame=live` query markers instead of live Spribe hosts.
 
@@ -29,7 +29,7 @@ Stand-in tests use `SUPERVISOR_PAGE_URL` + `frame=1` / `frame=live` query marker
 
 Shared CDP helpers live in `internal/worker/spribe_probe.go`. Scores (`Refresh`) and auto-cashout (`evalAutoCashout`) use the **same game document**. Do not scan every `aviatorTargetURL` host.
 
-1. **One CDP page target:** `pickFirstAviatorNextCDPTarget` — `type=page` and `^https?://aviator-next\.spribegaming(?:\d+\.click|\.com)`. Attach with `WithTargetID` + **`WithDetachOnCancel`** on a **new** context.
+1. **One CDP page target:** `pickFirstAviatorNextCDPTarget` — `type=page` and `^https?://aviator-(?:next|demo)\.spribegaming(?:\d+\.click|\.com)(?:[:/?#]|$)`. Attach with `WithTargetID` + **`WithDetachOnCancel`** on a **new** context.
 2. **One frame:** `listPageFrames` (`Page.getFrameTree` on the **root worker tab**), then **`pickPreferredGameFrame`** once with `autocashoutGameFrameURL` (that aviator-next host, or stand-in `frame=live` / `frame=1`). If the frame URL matches a CDP target, evaluate there; also `evaluateInIsolatedWorld`.
 3. **Root document** last (loopback stand-in / same-process page).
 

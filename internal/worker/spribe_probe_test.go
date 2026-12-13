@@ -20,6 +20,18 @@ func TestPickPreferredGameFrameSkipsAviaportWhenNextPresent(t *testing.T) {
 	}
 }
 
+func TestPickPreferredGameFrameSkipsAviaportWhenDemoPresent(t *testing.T) {
+	frames := []*cdp.Frame{
+		{ID: "port", URL: "https://aviaport.spribegaming.com/aviator"},
+		{ID: "shell", URL: "https://1win.com/es-MX/casino/play/v_spribe:aviator"},
+		{ID: "demo", URL: "https://aviator-demo.spribegaming.com/?currency=MXN"},
+	}
+	got := pickPreferredGameFrame(frames, autocashoutGameFrameURL)
+	if got == nil || got.ID != "demo" {
+		t.Fatalf("pick=%v", got)
+	}
+}
+
 func TestPickPreferredGameFrameKeepsAviaportAlone(t *testing.T) {
 	frames := []*cdp.Frame{
 		{ID: "port", URL: "https://aviaport.spribegaming.com/aviator"},
@@ -49,20 +61,24 @@ func TestSortTargetsByAviatorPriority(t *testing.T) {
 		{URL: "https://aviaport.spribegaming.com/aviator"},
 		nil,
 		{URL: "https://aviator-next.example/"},
+		{URL: "https://aviator-demo.spribegaming.com/"},
 		{URL: "https://other.spribegaming.com/aviator"},
 	}
 	sortTargetsByAviatorPriority(infos)
-	if infos[0] == nil || !strings.Contains(infos[0].URL, "aviator-next") {
+	if infos[0] == nil || !strings.Contains(infos[0].URL, "aviator-demo") {
 		t.Fatalf("first=%v", infos[0])
 	}
-	if infos[1] == nil || !strings.Contains(infos[1].URL, "aviaport.") {
+	if infos[1] == nil || !strings.Contains(infos[1].URL, "aviator-next") {
 		t.Fatalf("second=%v", infos[1])
 	}
-	if infos[2] == nil || !strings.Contains(infos[2].URL, "other.spribegaming") {
+	if infos[2] == nil || !strings.Contains(infos[2].URL, "aviaport.") {
 		t.Fatalf("third=%v", infos[2])
 	}
-	if infos[3] != nil {
-		t.Fatalf("nil should sort last, got %v", infos[3])
+	if infos[3] == nil || !strings.Contains(infos[3].URL, "other.spribegaming") {
+		t.Fatalf("fourth=%v", infos[3])
+	}
+	if infos[4] != nil {
+		t.Fatalf("nil should sort last, got %v", infos[4])
 	}
 }
 
@@ -90,6 +106,11 @@ func TestAviatorNextCDPTargetURL(t *testing.T) {
 		{"https://aviator-next.spribegaming.com/", true},
 		{"https://aviator-next.spribegaming114.click/", true},
 		{"https://aviator-next.spribegaming115.click/?currency=MXN", true},
+		{"https://aviator-demo.spribegaming.com/", true},
+		{"https://aviator-demo.spribegaming.com", true},
+		{"https://aviator-demo.spribegaming114.click/?currency=MXN", true},
+		{"https://aviator-demo.spribegaming.com.evil/", false},
+		{"https://aviator-demo.example/", false},
 		{"https://aviator-next.example/", false},
 	}
 	for _, tc := range cases {
@@ -112,6 +133,13 @@ func TestPickFirstAviatorNextCDPTarget(t *testing.T) {
 	}
 	if pickFirstAviatorNextCDPTarget(nil) != nil {
 		t.Fatal("expected nil")
+	}
+	demoInfos := []*target.Info{
+		{TargetID: "port", Type: "page", URL: "https://aviaport.spribegaming.com/aviator"},
+		{TargetID: "demo", Type: "page", URL: "https://aviator-demo.spribegaming.com/?currency=MXN"},
+	}
+	if got := pickFirstAviatorNextCDPTarget(demoInfos); got == nil || got.TargetID != "demo" {
+		t.Fatalf("demo pick=%v", got)
 	}
 }
 
