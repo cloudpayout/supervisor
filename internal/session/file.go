@@ -70,9 +70,9 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	var doc struct {
 		Casino   string            `json:"casino"`
 		Cookies  []json.RawMessage `json:"cookies"`
-		Currency *string           `json:"currency"`
-		Demo     *bool             `json:"demo"`
-		Locale   *string           `json:"locale"`
+		Currency json.RawMessage   `json:"currency"`
+		Demo     json.RawMessage   `json:"demo"`
+		Locale   json.RawMessage   `json:"locale"`
 		Data     json.RawMessage   `json:"data"`
 	}
 	if err := dec.Decode(&doc); err != nil {
@@ -88,11 +88,11 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, err
 	}
-	prefs, err := preferences(doc.Currency, doc.Demo, doc.Locale)
+	prefs, err := preferences(found, doc.Currency, doc.Demo, doc.Locale)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
-	auto, strat, err := sessionData(found.ID, doc.Data)
+	auto, strat, err := sessionData(found, doc.Data)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
@@ -112,31 +112,67 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	return found.ID, out, prefs, nil
 }
 
-func preferences(currency *string, demo *bool, locale *string) (PlayPreferences, error) {
+func rawFieldPresent(raw json.RawMessage) (bool, []byte) {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0, trimmed
+}
+
+func rawFieldNonNull(raw json.RawMessage) (bool, []byte) {
+	present, trimmed := rawFieldPresent(raw)
+	return present && !bytes.Equal(trimmed, []byte("null")), trimmed
+}
+
+func preferences(found casino.Casino, rawCurrency, rawDemo, rawLocale json.RawMessage) (PlayPreferences, error) {
 	var prefs PlayPreferences
-	if currency != nil {
-		if !currencyCode.MatchString(*currency) {
-			return PlayPreferences{}, fmt.Errorf("currency must be three uppercase letters")
+	if present, _ := rawFieldPresent(rawCurrency); present {
+		if !found.SupportsCurrencyModal {
+			return PlayPreferences{}, fmt.Errorf("currency is not supported for %s", found.ID)
 		}
-		prefs.Currency = *currency
-	}
-	if demo != nil {
-		prefs.Demo = *demo
-	}
-	if locale != nil {
-		if *locale == "" || strings.ContainsAny(*locale, "/\\") {
-			return PlayPreferences{}, fmt.Errorf("locale must be one path segment")
+		if nonNull, trimmed := rawFieldNonNull(rawCurrency); nonNull {
+			var currency string
+			if err := json.Unmarshal(trimmed, &currency); err != nil {
+				return PlayPreferences{}, err
+			}
+			if !currencyCode.MatchString(currency) {
+				return PlayPreferences{}, fmt.Errorf("currency must be three uppercase letters")
+			}
+			prefs.Currency = currency
 		}
-		prefs.Locale = *locale
+	}
+	if present, _ := rawFieldPresent(rawDemo); present {
+		if !found.SupportsDemo {
+			return PlayPreferences{}, fmt.Errorf("demo is not supported for %s", found.ID)
+		}
+		if nonNull, trimmed := rawFieldNonNull(rawDemo); nonNull {
+			var demo bool
+			if err := json.Unmarshal(trimmed, &demo); err != nil {
+				return PlayPreferences{}, err
+			}
+			prefs.Demo = demo
+		}
+	}
+	if present, _ := rawFieldPresent(rawLocale); present {
+		if !found.SupportsLocale {
+			return PlayPreferences{}, fmt.Errorf("locale is not supported for %s", found.ID)
+		}
+		if nonNull, trimmed := rawFieldNonNull(rawLocale); nonNull {
+			var locale string
+			if err := json.Unmarshal(trimmed, &locale); err != nil {
+				return PlayPreferences{}, err
+			}
+			if locale == "" || strings.ContainsAny(locale, "/\\") {
+				return PlayPreferences{}, fmt.Errorf("locale must be one path segment")
+			}
+			prefs.Locale = locale
+		}
 	}
 	return prefs, nil
 }
 
-// sessionData enforces onewin data.auto_cashout (024) and data.strategy (025).
-func sessionData(casinoID string, raw json.RawMessage) (float64, string, error) {
-	trimmed := bytes.TrimSpace(raw)
-	present := len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null"))
-	if casinoID != "onewin" {
+// sessionData enforces data.auto_cashout (024) and data.strategy (027) for aviator casinos (030 FR-003).
+func sessionData(found casino.Casino, raw json.RawMessage) (float64, string, error) {
+	present, trimmed := rawFieldNonNull(raw)
+	if found.Game != "aviator" {
 		if present {
 			return 0, "", fmt.Errorf("data is not supported")
 		}

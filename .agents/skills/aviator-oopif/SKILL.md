@@ -3,9 +3,9 @@ name: aviator-oopif
 description: How Supervisor reaches the live onewin Aviator game inside Spribe OOPIF iframes (aviaport loader, aviator-next game doc) via chromedp/CDP. Use for entry=entering, autocashout, game scores, chromedp.Targets vs frame tree, spribe_probe, evaluateInIsolatedWorld, EvalAwaitPromise, aviator-next vs aviaport, a frozen .payouts-block, duplicate score blocks, scores that stop updating, or when DOM works in DevTools but worker scripts see no_pane or evaluate exception.
 ---
 
-# Aviator OOPIF (live 1win)
+# Aviator OOPIF (live 1win & Brazino)
 
-Supervisor does **not** drive Aviator from the 1win casino chrome document. The game lives in nested Spribe iframes, often as an **out-of-process iframe (OOPIF)** that may **not** appear in `chromedp.Targets` while still showing up in **`Page.getFrameTree`**.
+Supervisor does **not** drive Aviator from the outer casino chrome document (`1win.com` or `www.brazino777.mx/game/aviator`). The game lives in nested Spribe iframes, often as an **out-of-process iframe (OOPIF)** that may **not** appear in `chromedp.Targets` while still showing up in **`Page.getFrameTree`**.
 
 Load this skill whenever you touch **entry**, **auto-cashout (024)**, **historical scores (023 / 025)**, or CDP framing for onewin Aviator.
 

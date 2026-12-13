@@ -121,7 +121,7 @@ func VerifyAutoCashout(ctx context.Context, multiplier float64) error {
   if (!sw || sw.classList.contains('off')) return JSON.stringify({ok:false, step:'switch_still_off'});
   const input = pane.querySelector('.cashout-spinner app-spinner .input input');
   if (!input) return JSON.stringify({ok:false, step:'no_input'});
-  const got = parseFloat(input.value);
+  const got = parseFloat(String(input.value || '').trim().replace(',', '.'));
   if (!Number.isFinite(got) || Math.abs(got - %s) > 0.011) return JSON.stringify({ok:false, step:'value_mismatch'});
   return JSON.stringify({ok:true});
 })()`, jsonNumber(multiplier))

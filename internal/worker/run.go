@@ -117,6 +117,8 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 	}
 	socketPath := layout.CaptureSocket(id)
 
+	hasAviator := sessionFile != "" && casinoHasAviator(inst.Casino)
+
 	// The row becomes running before the socket exists, so a starting instance
 	// has no listener (FR-010). The CLI retries the dial inside its 15-second budget.
 	owner := os.Getpid()
@@ -130,7 +132,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		doc.Instances[i].OwnerPID = owner
 		doc.Instances[i].BrowserPID = browserPID
 		doc.Instances[i].LastSeenAt = &now
-		if sessionFile != "" && inst.Casino == "onewin" {
+		if hasAviator {
 			doc.Instances[i].Entry = "entering"
 		}
 		return nil
@@ -139,7 +141,7 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		sink.Error(err.Error())
 		return err
 	}
-	if sessionFile != "" && inst.Casino == "onewin" {
+	if hasAviator {
 		sink.Notice("entry entering")
 	}
 
@@ -197,8 +199,8 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 		return err
 	}
 
-	if sessionFile != "" && inst.Casino == "onewin" {
-		if err := EnterAviator(taskCtx, prefs); err != nil {
+	if hasAviator {
+		if err := EnterAviatorForCasino(taskCtx, inst.Casino, prefs); err != nil {
 			sink.Error(err.Error())
 			stopCapture(listenCancel, captureDone, socketPath)
 			return err
@@ -271,6 +273,14 @@ func Run(reg registry.Store, id, sessionFile, logPath string) error {
 	<-taskCtx.Done()
 	stopCapture(listenCancel, captureDone, socketPath)
 	return nil
+}
+
+func casinoHasAviator(casinoID string) bool {
+	if casinoID == "" {
+		return false
+	}
+	found, err := casino.Lookup(casinoID)
+	return err == nil && found.Game == "aviator"
 }
 
 func cookieSecrets(sessionFile string) []string {

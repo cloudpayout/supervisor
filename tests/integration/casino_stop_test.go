@@ -22,11 +22,11 @@ func TestCasinoStopRemovesProfile(t *testing.T) {
 		waitAviator bool
 	}{
 		{casino: "onewin", waitAviator: true},
-		{casino: "brazino"},
+		{casino: "brazino", waitAviator: true},
 	} {
 		t.Run(tc.casino, func(t *testing.T) {
 			secret := tc.casino + "-stop-secret"
-			page := newStandIn(t, "session-id", secret)
+			page := newCasinoStandIn(t, tc.casino, "session-id", secret)
 			env, regPath := isolatedEnv(t)
 			env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 			file := casinoSessionFile(t, tc.casino, secret)

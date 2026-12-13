@@ -25,6 +25,7 @@ func TestAviaportCDPTargetURL(t *testing.T) {
 		{"https://aviator-next.spribegaming.com/", false},
 		{"https://aviator-next.spribegaming114.click/", false},
 		{"https://1win.com/casino/play/v_spribe:aviator", false},
+		{"https://www.brazino777.mx/game/aviator", false},
 		{"https://aviaport.spribegaming.com.evil.example/", false},
 		{"about:blank", false},
 		{"", false},
@@ -56,6 +57,9 @@ func TestBalanceFrameURLAndPriority(t *testing.T) {
 	}
 	if balanceFrameURL("https://1win.com/casino/play/v_spribe:aviator") {
 		t.Fatal("must reject 1win play shell")
+	}
+	if balanceFrameURL("https://www.brazino777.mx/game/aviator") {
+		t.Fatal("must reject brazino play shell")
 	}
 	if balanceFrameURL("https://evil.example/?frame=aviaport") {
 		t.Fatal("must reject non-loopback frame=aviaport")
@@ -238,5 +242,29 @@ func TestServeCaptureBalanceErrors(t *testing.T) {
 			cancel()
 			<-done
 		})
+	}
+}
+
+func TestDirectAviatorNextBalanceFallbackFrameSelection(t *testing.T) {
+	frames := []*cdp.Frame{
+		{ID: "brazino-shell", URL: "https://www.brazino777.mx/game/aviator"},
+		{ID: "next", URL: "https://aviator-next.spribegaming114.click/?lang=es"},
+	}
+	if got := pickPreferredBalanceFrame(frames); got != nil {
+		t.Fatalf("expected nil aviaport frame, got %+v", got)
+	}
+	got := pickPreferredGameFrame(frames, aviatorNextCDPTargetURL)
+	if got == nil || got.ID != "next" {
+		t.Fatalf("expected aviator-next fallback frame, got %+v", got)
+	}
+	if hasAviaportContext(nil, frames) {
+		t.Fatal("expected hasAviaportContext false when only brazino-shell and aviator-next exist")
+	}
+	withAviaport := append(frames, &cdp.Frame{ID: "port", URL: "https://aviaport.spribegaming.com/aviator"})
+	if !hasAviaportContext(nil, withAviaport) {
+		t.Fatal("expected hasAviaportContext true when aviaport frame is present")
+	}
+	if !hasAviaportContext([]*target.Info{{TargetID: "p1", Type: "iframe", URL: "https://aviaport.spribegaming.com/aviator"}}, nil) {
+		t.Fatal("expected hasAviaportContext true when aviaport CDP target is present")
 	}
 }

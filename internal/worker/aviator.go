@@ -9,6 +9,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/cloudpayout/supervisor/internal/casino"
 	"github.com/cloudpayout/supervisor/internal/session"
 )
 
@@ -16,6 +17,35 @@ const (
 	aviatorPollInterval = 100 * time.Millisecond
 	aviatorEntryBudget  = 60 * time.Second
 )
+
+// EnterAviatorForCasino dispatches Aviator entry per casino capabilities (030 FR-005).
+// Casinos with a currency/play modal (onewin) run EnterAviator; direct-launch casinos
+// (brazino) wait directly for the Spribe game iframe without modal interaction.
+func EnterAviatorForCasino(ctx context.Context, casinoID string, prefs session.PlayPreferences) error {
+	c, err := casino.Lookup(casinoID)
+	if err != nil {
+		return err
+	}
+	if c.SupportsCurrencyModal {
+		return EnterAviator(ctx, prefs)
+	}
+	return EnterAviatorDirect(ctx)
+}
+
+// EnterAviatorDirect waits directly for the Spribe Aviator game iframe to become
+// ready without interacting with any outer-page currency or play/demo modal (030 FR-005).
+func EnterAviatorDirect(ctx context.Context) error {
+	readyDeadline := time.Now().Add(aviatorEntryBudget)
+	if err := waitReadyDirect(ctx, readyDeadline); err != nil {
+		return err
+	}
+	if failed, err := aviatorGameConfigFailedAny(ctx); err != nil {
+		return err
+	} else if failed {
+		return fmt.Errorf("game_config")
+	}
+	return nil
+}
 
 // EnterAviator completes the outer-page currency modal and waits until the
 // game iframe shows a registered ready marker (legacy or live Aviaport shell).
@@ -383,6 +413,89 @@ const aviatorReadyEvaluate = `(() => {
 
 const aviatorShellVisibleScript = aviatorReadyEvaluate
 
+// aviatorReadyDirectEvaluate checks only inside iframes for a registered ready marker.
+// Unlike aviatorReadyEvaluate, it omits the outer-page onGameSurface fallback so an outer
+// casino wrapper (e.g. brazino) cannot falsely satisfy readiness when no game iframe loaded.
+const aviatorReadyDirectEvaluate = `(() => {
+	function configError(doc) {
+		if (!doc || !doc.body) return false;
+		return /retry limit of (app|client) config exceeded/i.test(doc.body.innerText || '');
+	}
+	function hasConfigError() {
+		if (configError(document)) return true;
+		for (const f of document.querySelectorAll('iframe')) {
+			try { if (configError(f.contentDocument)) return true; } catch (_) {}
+		}
+		return false;
+	}
+	if (hasConfigError()) return false;
+	function visible(el) {
+		if (!el) return false;
+		const r = el.getBoundingClientRect();
+		return r.width > 8 && r.height > 8;
+	}
+	function srcLooksLikeGame(src) {
+		const s = decodeURIComponent(src || '').toLowerCase();
+		if (!s || s === 'about:blank') return false;
+		if (s.includes('spribelaunch.com/aviator')) return true;
+		if (s.includes('aviaport.spribegaming.com')) return true;
+		if (s.includes('spribegaming.com')) return true;
+		if (/\/aviator(\.html)?([?#/]|$)/.test(s)) return true;
+		return false;
+	}
+	function innerReady(doc) {
+		if (!doc) return false;
+		const selectors = [
+			'div.game-logo', '.header__game-logo', 'app-game', 'app-header',
+			'.main-loading', '.main-loading-logo', 'img.header__game-logo', '.lobby-button',
+		];
+		for (const sel of selectors) {
+			if (visible(doc.querySelector(sel))) return true;
+		}
+		const nested = doc.querySelector('iframe[title="gameIFrame"], iframe[src*="aviator"]');
+		if (nested) {
+			try {
+				const inner = nested.contentDocument;
+				if (inner && (inner.querySelector('canvas') || inner.querySelector('app-root'))) return true;
+			} catch (_) {}
+		}
+		return false;
+	}
+	function trackingFrame(f) {
+		const id = (f.id || '').toLowerCase();
+		const title = (f.getAttribute('title') || '').toLowerCase();
+		if (id.includes('hj') || title.includes('hj')) return true;
+		const st = getComputedStyle(f);
+		if (st.display === 'none' || st.visibility === 'hidden') return true;
+		const r = f.getBoundingClientRect();
+		if (r.width < 4 && r.height < 4) return true;
+		return false;
+	}
+	const frames = [...document.querySelectorAll('iframe')].filter((f) => !trackingFrame(f));
+	const ranked = frames.filter((f) => srcLooksLikeGame(f.getAttribute('src') || ''));
+	for (const f of ranked.length ? ranked : frames) {
+		try {
+			if (innerReady(f.contentDocument)) return true;
+		} catch (_) {}
+	}
+	let best = null;
+	let area = 0;
+	for (const f of frames) {
+		const r = f.getBoundingClientRect();
+		const a = r.width * r.height;
+		if (a > area) {
+			area = a;
+			best = f;
+		}
+	}
+	if (best && area >= 4000) {
+		try {
+			if (innerReady(best.contentDocument)) return true;
+		} catch (_) {}
+	}
+	return false;
+})()`
+
 const aviatorFrameBodyReady = `(() => {
 	function visible(el) {
 		if (!el) return false;
@@ -506,6 +619,93 @@ func waitReady(ctx context.Context, deadline time.Time) error {
 		}
 	}
 	return fmt.Errorf("timeout")
+}
+
+func waitReadyDirect(ctx context.Context, deadline time.Time) error {
+	var lastTargetProbe time.Time
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return fmt.Errorf("timeout")
+		}
+		if failed, err := aviatorGameConfigFailedAny(ctx); err != nil {
+			return err
+		} else if failed {
+			return fmt.Errorf("game_config")
+		}
+		if ready, err := chromedp.Run(ctx, chromedp.Evaluate[bool](aviatorReadyDirectEvaluate)); err == nil && ready {
+			if err := rejectIfGameConfigFailed(ctx); err != nil {
+				return err
+			}
+			return nil
+		}
+		if ready, err := gameReadyInChildFrames(ctx); err == nil && ready {
+			if err := rejectIfGameConfigFailed(ctx); err != nil {
+				return err
+			}
+			return nil
+		}
+		if ready, err := gameReadyInFrameTree(ctx); err != nil {
+			if err.Error() == "game_config" {
+				return err
+			}
+		} else if ready {
+			if err := rejectIfGameConfigFailed(ctx); err != nil {
+				return err
+			}
+			return nil
+		}
+		if time.Since(lastTargetProbe) >= 2*time.Second {
+			lastTargetProbe = time.Now()
+			ready, err := gameReadyInAviatorTargets(ctx)
+			if err != nil {
+				if err.Error() == "game_config" {
+					return err
+				}
+			}
+			if err == nil && ready {
+				if err := rejectIfGameConfigFailed(ctx); err != nil {
+					return err
+				}
+				return nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("timeout")
+		case <-time.After(aviatorPollInterval):
+		}
+	}
+	return fmt.Errorf("timeout")
+}
+
+func gameReadyInFrameTree(ctx context.Context) (bool, error) {
+	listCtx, listCancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	frames, err := listPageFrames(listCtx)
+	listCancel()
+	if err != nil || len(frames) == 0 {
+		return false, nil
+	}
+	fr := pickPreferredGameFrame(frames, aviatorTargetURL)
+	if fr == nil {
+		return false, nil
+	}
+	cfgCtx, cfgCancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	cfgRaw, cfgErr := evaluateInIsolatedWorld(cfgCtx, fr.ID, aviatorConfigErrorScript, isolatedWorldEval{
+		WorldName: "supervisorAviatorReady",
+	})
+	cfgCancel()
+	if cfgErr == nil && cfgRaw == "true" {
+		return false, fmt.Errorf("game_config")
+	}
+	probe, probeCancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, aviatorFrameBodyReady, isolatedWorldEval{
+		WorldName: "supervisorAviatorReady",
+	})
+	probeCancel()
+	if evalErr != nil {
+		return false, nil
+	}
+	return raw == "true", nil
 }
 
 func clickDemoModeStay(ctx context.Context) (bool, error) {

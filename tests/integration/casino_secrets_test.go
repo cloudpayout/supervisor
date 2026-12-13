@@ -33,12 +33,14 @@ func TestCasinoSecretStaysOffTheRecord(t *testing.T) {
 		},
 		{
 			casino:            "brazino",
+			waitAviator:       true,
+			checkLogsCommand:  true,
 			registryForbidden: []string{"brazino777"},
 		},
 	} {
 		t.Run(tc.casino, func(t *testing.T) {
 			secret := tc.casino + "-record-secret"
-			page := newStandIn(t, "session-id", secret)
+			page := newCasinoStandIn(t, tc.casino, "session-id", secret)
 			env, regPath := isolatedEnv(t)
 			env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 			file := casinoSessionFile(t, tc.casino, secret)

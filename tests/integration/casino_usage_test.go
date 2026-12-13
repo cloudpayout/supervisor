@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,8 +26,16 @@ func TestCasinoStartUsage(t *testing.T) {
 		{
 			casino: "brazino",
 			badSessions: []string{
-				`{"casino":"Brazino","cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino777","cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"Brazino","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino777","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","data":{"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","data":{"auto_cashout":2.35},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","data":{"auto_cashout":2.35,"strategy":"missing"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","demo":true,"data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","demo":false,"data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","locale":"es-MX","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","currency":"MXN","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
 			},
 		},
 	}
@@ -80,12 +89,18 @@ func TestCasinoStartUsage(t *testing.T) {
 				path := writeSession(t, body)
 				cmd := exec.Command(bin, "start", path)
 				cmd.Env = env
-				out, err = cmd.CombinedOutput()
+				var stdoutBuf, stderrBuf bytes.Buffer
+				cmd.Stdout = &stdoutBuf
+				cmd.Stderr = &stderrBuf
+				err = cmd.Run()
 				if err == nil || exitCode(err) == 0 {
-					t.Fatalf("%s started: %s", path, out)
+					t.Fatalf("%s started: stdout=%q stderr=%q", path, stdoutBuf.String(), stderrBuf.String())
 				}
-				if strings.Contains(string(out), secret) {
-					t.Fatalf("bad file leaked the cookie value: %s", out)
+				if stdoutBuf.Len() != 0 {
+					t.Fatalf("%s wrote to stdout on parse failure: %q", path, stdoutBuf.String())
+				}
+				if strings.Contains(stderrBuf.String(), secret) {
+					t.Fatalf("bad file leaked the cookie value: %s", stderrBuf.String())
 				}
 			}
 

@@ -53,8 +53,17 @@ func assertNoLiveForCasino(t *testing.T, casino, logPath string) {
 	}
 }
 
+func newCasinoStandIn(t *testing.T, casino, name, value string) *standIn {
+	t.Helper()
+	page := newStandIn(t, name, value)
+	if casino == "brazino" {
+		page.directLaunch = true
+	}
+	return page
+}
+
 func sessionData(casino string) string {
-	if casino == "onewin" {
+	if casino == "onewin" || casino == "brazino" {
 		return `,"data":{"auto_cashout":2.35,"strategy":"fivelow"}`
 	}
 	return ""

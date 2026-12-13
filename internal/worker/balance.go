@@ -210,6 +210,12 @@ func ReadBalance(ctx context.Context) ([]byte, error) {
 		}
 	}
 
+	if !hasAviaportContext(infos, frames) {
+		if bal, ok := readAviatorNextBalance(ctx, infos, frames); ok {
+			return encodeBalancePayload(bal)
+		}
+	}
+
 	locCtx, locCancel := context.WithTimeout(ctx, balanceTargetProbe)
 	rootURL, locErr := chromedp.Run(locCtx, chromedp.Location())
 	locCancel()
@@ -226,6 +232,59 @@ func ReadBalance(ctx context.Context) ([]byte, error) {
 	}
 
 	return nil, fmt.Errorf("balance unavailable")
+}
+
+// hasAviaportContext reports whether an aviaport target or frame is present,
+// ensuring aviator-next fallback runs only when aviaport is absent (030 plan Decision 3).
+func hasAviaportContext(infos []*target.Info, frames []*cdp.Frame) bool {
+	if pickFirstAviaportCDPTarget(infos) != nil {
+		return true
+	}
+	for _, fr := range frames {
+		if fr == nil {
+			continue
+		}
+		if aviaportCDPTargetURL(fr.URL) {
+			return true
+		}
+		if isLoopbackURL(fr.URL) {
+			if u, err := url.Parse(strings.TrimSpace(fr.URL)); err == nil && strings.EqualFold(u.Query().Get("frame"), "aviaport") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readAviatorNextBalance is a fallback for direct-launch casinos (e.g. brazino) that embed
+// aviator-next without an aviaport wrapper frame (030 FR-012).
+func readAviatorNextBalance(ctx context.Context, infos []*target.Info, frames []*cdp.Frame) (string, bool) {
+	if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
+		balanceDebug("fallback target pick=%s", info.URL)
+		if bal := evalBalanceOnTarget(ctx, info.TargetID, info.URL); bal != "" {
+			return bal, true
+		}
+	}
+	if fr := pickPreferredGameFrame(frames, aviatorNextCDPTargetURL); fr != nil {
+		balanceDebug("fallback frame pick=%s", fr.URL)
+		if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
+			if bal := evalBalanceOnTarget(ctx, id, fr.URL); bal != "" {
+				return bal, true
+			}
+		}
+		probe, probeCancel := context.WithTimeout(ctx, balanceEvalProbe)
+		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readBalanceJS, isolatedWorldEval{
+			WorldName:    "supervisorBalance",
+			AwaitPromise: false,
+		})
+		probeCancel()
+		if evalErr == nil {
+			if bal := NormalizeBalance(raw); bal != "" {
+				return bal, true
+			}
+		}
+	}
+	return "", false
 }
 
 // ReadBalanceResponse parses an OK <nbytes>\n{"balance":"..."} or ERR response from the capture socket.

@@ -13,8 +13,8 @@ Normative examples:
 
 | Casino   | Spec directory                    | Home / start URL              | Game in catalog      |
 |----------|-----------------------------------|-------------------------------|----------------------|
-| `onewin` | `specs/004-open-onewin-page/`     | `https://1win.com/` (play via `PlayURL`) | `aviator` (named; page slice did not run it) |
-| `brazino`| `specs/020-open-brazino-page/`    | `https://www.brazino777.mx/`  | none (`game: null` in `session info`) |
+| `onewin` | `specs/004-open-onewin-page/`     | `https://1win.com/` (play via `PlayURL`) | `aviator` |
+| `brazino`| `specs/020-open-brazino-page/`, `specs/030-enter-aviator-brazino/` | `https://www.brazino777.mx/game/aviator` (direct launch; no locale/demo/currency modal) | `aviator` |
 
 Assessment handoff: `.specify/assessments/casinos-support/decision.md` (Option B — open with session, local proof, live judgment private).
 

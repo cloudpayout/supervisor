@@ -72,12 +72,12 @@ func TestSessionFileRules(t *testing.T) {
 		t.Fatalf("%v %+v", err, two)
 	}
 
-	brazinoID, _, _, err := session.Parse(write("brazino.json", `{"casino":"brazino","cookies":[{"name":"a","value":"b"}]}`), now)
+	brazinoID, _, brazinoPrefs, err := session.Parse(write("brazino.json", `{"casino":"brazino","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if brazinoID != "brazino" {
-		t.Fatalf("casino %q", brazinoID)
+	if brazinoID != "brazino" || brazinoPrefs.AutoCashout != 2.35 || brazinoPrefs.Strategy != "fivelow" {
+		t.Fatalf("casino %q prefs %+v", brazinoID, brazinoPrefs)
 	}
 
 	for _, tc := range []struct {
@@ -109,7 +109,19 @@ func TestSessionFileRules(t *testing.T) {
 		{"missing strategy", `{"casino":"onewin","data":{"auto_cashout":2.35},"cookies":[{"name":"a","value":"b"}]}`},
 		{"bad strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"Nope"},"cookies":[{"name":"a","value":"b"}]}`},
 		{"unknown strategy", `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"missing"},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino data", `{"casino":"brazino","data":{"auto_cashout":2},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing data", `{"casino":"brazino","cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing auto_cashout", `{"casino":"brazino","data":{"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino missing strategy", `{"casino":"brazino","data":{"auto_cashout":2},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino negative auto_cashout", `{"casino":"brazino","data":{"auto_cashout":-1,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino extra data key", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","pane":1},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino unknown strategy", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"missing"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo true", `{"casino":"brazino","demo":true,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo false", `{"casino":"brazino","demo":false,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo null", `{"casino":"brazino","demo":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale", `{"casino":"brazino","locale":"es-MX","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale null", `{"casino":"brazino","locale":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency", `{"casino":"brazino","currency":"MXN","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency null", `{"casino":"brazino","currency":null,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"b"}]}`},
 	} {
 		_, _, _, err := session.Parse(write(tc.name+".json", tc.body), now)
 		if err == nil {
@@ -117,6 +129,11 @@ func TestSessionFileRules(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), secret) {
 			t.Fatalf("%s error contains the cookie value: %v", tc.name, err)
+		}
+		if strings.HasPrefix(tc.name, "brazino demo") || strings.HasPrefix(tc.name, "brazino locale") || strings.HasPrefix(tc.name, "brazino currency") {
+			if !strings.Contains(err.Error(), "is not supported for brazino") {
+				t.Fatalf("%s expected 'is not supported for brazino', got: %v", tc.name, err)
+			}
 		}
 	}
 

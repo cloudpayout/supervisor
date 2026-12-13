@@ -109,6 +109,52 @@ func TestSessionInfoBalanceLiveUpdatesAndZero(t *testing.T) {
 	}
 }
 
+func TestSessionInfoBalanceBrazinoReadyAndUpdates(t *testing.T) {
+	bin := supervisorBin(t)
+	env, regPath := isolatedEnv(t)
+	when := time.Now().UTC()
+	pid := os.Getpid()
+	const id = "braz-live"
+	writeRegistry(t, regPath, registry.Document{
+		SchemaVersion: 1,
+		Instances: []registry.Instance{{
+			ID:            id,
+			State:         registry.StateRunning,
+			CreatedAt:     when,
+			ProfileDir:    t.TempDir(),
+			OwnerPID:      pid,
+			BrowserPID:    pid,
+			Casino:        "brazino",
+			Entry:         "ready",
+			Strategy:      "fivelow",
+			ActivityState: "waiting",
+		}},
+	})
+
+	var current atomic.Value
+	current.Store("150.25 MXN")
+	calls := startMockBalanceSocket(t, regPath, id, func(context.Context) ([]byte, error) {
+		return json.Marshal(map[string]string{"balance": current.Load().(string)})
+	})
+
+	wantPrefix := "casino: brazino\ngame: aviator\nstrategy: fivelow\ndate: " + when.Format("2006-01-02 15:04") + "\nstate: waiting\n"
+
+	stdout, stderr, code := runSessionInfo(t, bin, env, id)
+	if code != 0 || stderr != "" || stdout != wantPrefix+"balance: 150.25 MXN\n" {
+		t.Fatalf("first code=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+
+	current.Store("0.00 MXN")
+	stdout, stderr, code = runSessionInfo(t, bin, env, id)
+	if code != 0 || stderr != "" || stdout != wantPrefix+"balance: 0.00 MXN\n" {
+		t.Fatalf("zero code=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+
+	if calls.Load() != 2 {
+		t.Fatalf("expected 2 socket calls, got %d", calls.Load())
+	}
+}
+
 func TestSessionInfoBalanceIneligibleSkipsSocket(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -117,7 +163,8 @@ func TestSessionInfoBalanceIneligibleSkipsSocket(t *testing.T) {
 
 	instances := []registry.Instance{
 		{ID: "blank-run", State: registry.StateRunning, CreatedAt: when, ProfileDir: t.TempDir(), OwnerPID: pid, BrowserPID: pid},
-		{ID: "braz-run", State: registry.StateRunning, CreatedAt: when, ProfileDir: t.TempDir(), OwnerPID: pid, BrowserPID: pid, Casino: "brazino"},
+		{ID: "braz-start", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "brazino"},
+		{ID: "braz-enter", State: registry.StateRunning, CreatedAt: when, ProfileDir: t.TempDir(), OwnerPID: pid, BrowserPID: pid, Casino: "brazino", Entry: "entering"},
 		{ID: "ow-start", State: registry.StateStarting, CreatedAt: when, ProfileDir: t.TempDir(), Casino: "onewin"},
 		{ID: "ow-enter", State: registry.StateRunning, CreatedAt: when, ProfileDir: t.TempDir(), OwnerPID: pid, BrowserPID: pid, Casino: "onewin", Entry: "entering"},
 		{ID: "ow-stopping", State: registry.StateStopping, CreatedAt: when, ProfileDir: t.TempDir(), OwnerPID: pid, BrowserPID: pid, Casino: "onewin", Entry: "ready"},

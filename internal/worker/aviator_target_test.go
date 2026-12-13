@@ -15,6 +15,8 @@ func TestAviatorTargetURL(t *testing.T) {
 		{"https://launch.spribelaunch.com/aviator/foo", true},
 		{"https://1win.com/resources/game/aviator.html", true},
 		{"https://1win.com/es-MX/casino/play/v_spribe:aviator", false},
+		{"https://www.brazino777.mx/game/aviator", false},
+		{"https://www.brazino777.mx/", false},
 	}
 	for _, tc := range cases {
 		if got := aviatorTargetURL(tc.url); got != tc.want {

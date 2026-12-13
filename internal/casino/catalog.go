@@ -7,18 +7,38 @@ import (
 )
 
 // Casino is one registered casino. Identifiers are lowercase ASCII (constitution V).
-// specs/020-open-brazino-page: brazino opens the registered home page with no game.
+// specs/030-enter-aviator-brazino: brazino registers aviator with direct launch
+// at https://www.brazino777.mx/game/aviator (no locale, demo, or currency modal).
 // onewin starts with a session and enters the registered game aviator (004/007).
 type Casino struct {
-	ID    string
-	Page  string
-	Game  string
-	Games []string
+	ID                    string
+	Page                  string
+	PlayPage              string
+	Game                  string
+	Games                 []string
+	SupportsLocale        bool
+	SupportsDemo          bool
+	SupportsCurrencyModal bool
 }
 
 var catalog = []Casino{
-	{ID: "onewin", Page: "https://1win.com/", Game: "aviator"},
-	{ID: "brazino", Page: "https://www.brazino777.mx/", Game: ""},
+	{
+		ID:                    "onewin",
+		Page:                  "https://1win.com/",
+		Game:                  "aviator",
+		SupportsLocale:        true,
+		SupportsDemo:          true,
+		SupportsCurrencyModal: true,
+	},
+	{
+		ID:                    "brazino",
+		Page:                  "https://www.brazino777.mx/",
+		PlayPage:              "https://www.brazino777.mx/game/aviator",
+		Game:                  "aviator",
+		SupportsLocale:        false,
+		SupportsDemo:          false,
+		SupportsCurrencyModal: false,
+	},
 }
 
 func cloneCasino(c Casino) Casino {
@@ -72,8 +92,8 @@ func Lookup(id string) (Casino, error) {
 	return Casino{}, fmt.Errorf("usage: casino %q is not supported", id)
 }
 
-// StartURL is the page the worker opens after cookies are set (020 FR-002, 004 play URL).
-// When Game is empty, returns registered Page (home page). Otherwise returns the game play URL.
+// StartURL is the page the worker opens after cookies are set (020 FR-002, 004 play URL, 030 FR-002).
+// When Game is empty, returns registered Page (home page). Otherwise returns the casino's play URL.
 func StartURL(casinoID, locale string) (string, error) {
 	c, err := Lookup(casinoID)
 	if err != nil {
@@ -81,6 +101,9 @@ func StartURL(casinoID, locale string) (string, error) {
 	}
 	if c.Game == "" {
 		return c.Page, nil
+	}
+	if c.PlayPage != "" {
+		return c.PlayPage, nil
 	}
 	return PlayURL(locale), nil
 }

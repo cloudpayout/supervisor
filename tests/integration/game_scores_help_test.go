@@ -37,6 +37,9 @@ func TestGameScoresHelp(t *testing.T) {
 			t.Fatalf("scores help missing %q: %s", want, text)
 		}
 	}
+	if strings.Contains(text, "for onewin,") {
+		t.Fatalf("help still restricts readiness to onewin: %s", text)
+	}
 	if strings.Contains(text, "worker run") {
 		t.Fatalf("help exposes worker: %s", text)
 	}

@@ -2,9 +2,11 @@ package integration
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cloudpayout/supervisor/internal/registry"
 )
@@ -120,5 +122,28 @@ func TestGameScoresEntering(t *testing.T) {
 	stdout, stderr, err := runGameScores(bin, env, id)
 	if exitCode(err) != 1 || stdout != "" || !strings.Contains(stderr, "aviator not ready") {
 		t.Fatalf("exit %v stdout %q stderr %q log %s", err, stdout, stderr, debugLog(t, regPath, id))
+	}
+}
+
+func TestGameScoresBrazinoEnteringFast(t *testing.T) {
+	bin := supervisorBin(t)
+	env, regPath := isolatedEnv(t)
+	pid := os.Getpid()
+	writeRegistry(t, regPath, registry.Document{
+		SchemaVersion: 1,
+		Instances: []registry.Instance{{
+			ID:         "braz-enter",
+			State:      registry.StateRunning,
+			CreatedAt:  time.Now().UTC(),
+			ProfileDir: t.TempDir(),
+			OwnerPID:   pid,
+			BrowserPID: pid,
+			Casino:     "brazino",
+			Entry:      "entering",
+		}},
+	})
+	stdout, stderr, err := runGameScores(bin, env, "braz-enter")
+	if exitCode(err) != 1 || stdout != "" || !strings.Contains(stderr, "aviator not ready") {
+		t.Fatalf("exit %v stdout %q stderr %q", err, stdout, stderr)
 	}
 }

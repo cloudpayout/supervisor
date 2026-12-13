@@ -627,3 +627,100 @@ func TestRunStrategyConcurrentMultiInstanceIsolation(t *testing.T) {
 	}
 	t.Fatal("timed out waiting for independent concurrent states (A=careful, B=betting)")
 }
+
+func TestParseMultipliersSpanishCommaDecimal(t *testing.T) {
+	got := strategy.ParseMultipliers([]string{"1,63x", "2,35", "10,00x", "1.25x"})
+	want := []float64{1.63, 2.35, 10.00, 1.25}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("index %d: got %v, want %v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestRunStrategyBrazinoAndOnewinIsolation(t *testing.T) {
+	prog, err := strategy.Load("fivelow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := registry.Store{Path: filepath.Join(t.TempDir(), "registry.json")}
+	if err := store.Update(func(doc *registry.Document) error {
+		doc.Instances = []registry.Instance{
+			{ID: "braz-a", State: registry.StateRunning, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir(), Casino: "brazino", Entry: "ready", Strategy: prog.Name, ActivityState: string(strategy.StateWaiting)},
+			{ID: "ow-b", State: registry.StateRunning, CreatedAt: time.Now().UTC(), ProfileDir: t.TempDir(), Casino: "onewin", Entry: "ready", Strategy: prog.Name, ActivityState: string(strategy.StateWaiting)},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	makeUpdater := func(id string) func(strategy.ActivityState) {
+		return func(st strategy.ActivityState) {
+			_ = store.Update(func(doc *registry.Document) error {
+				if i := doc.Find(id); i >= 0 {
+					doc.Instances[i].ActivityState = string(st)
+				}
+				return nil
+			})
+		}
+	}
+
+	bBraz, bOW := &ScoresBinding{}, &ScoresBinding{}
+	bBraz.BeginSessionRecording()
+	bOW.BeginSessionRecording()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		runStrategyWithDeps(ctx, prog, 2.35, bBraz, cancel, func(string) {}, strategyRunnerDeps{
+			pollInterval: 5 * time.Millisecond,
+			verify:       func(context.Context, float64) error { return nil },
+			placeBet:     func(context.Context) error { return nil },
+			onState:      makeUpdater("braz-a"),
+		})
+	}()
+	go func() {
+		defer wg.Done()
+		runStrategyWithDeps(ctx, prog, 2.35, bOW, cancel, func(string) {}, strategyRunnerDeps{
+			pollInterval: 5 * time.Millisecond,
+			verify:       func(context.Context, float64) error { return nil },
+			placeBet:     func(context.Context) error { return nil },
+			onState:      makeUpdater("ow-b"),
+		})
+	}()
+
+	push := func(b *ScoresBinding, scores ...string) {
+		raw, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": scores})
+		b.Apply(string(raw))
+	}
+	push(bBraz, "3,00x")
+	push(bOW, "3.00x")
+	push(bBraz, "3,00x", "1,10x")
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		var stBraz, stOW string
+		_ = store.View(func(doc *registry.Document) error {
+			if i := doc.Find("braz-a"); i >= 0 {
+				stBraz = doc.Instances[i].ActivityState
+			}
+			if i := doc.Find("ow-b"); i >= 0 {
+				stOW = doc.Instances[i].ActivityState
+			}
+			return nil
+		})
+		if stBraz == string(strategy.StateCareful) && stOW == string(strategy.StateWaiting) {
+			cancel()
+			wg.Wait()
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for isolated brazino=careful, onewin=waiting")
+}

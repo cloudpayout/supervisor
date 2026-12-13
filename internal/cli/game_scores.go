@@ -27,7 +27,7 @@ func newGameScoresCmd() *cobra.Command {
 
 Pre-existing historical multipliers displayed on initial game load are excluded. Output is cumulative for the current instance run, oldest to newest, including multipliers no longer shown in the on-screen history strip. The instance ID is required. The command does not read standard input.
 
-Only game aviator is supported. The instance must be running with Aviator ready (for onewin, registry entry ready, not entering). Headed and headless instances are both supported with no extra display-mode flag. Stand-in and live origins use the same rules.`,
+Only game aviator is supported. The instance must be running with Aviator ready (registry entry ready, not entering). Headed and headless instances are both supported with no extra display-mode flag. Stand-in and live origins use the same rules.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGameScores(args[0])
