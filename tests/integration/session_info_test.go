@@ -92,7 +92,7 @@ func TestSessionInfoSeededRows(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("blank exit %d stderr %q stdout %q", code, stderr, stdout)
 	}
-	if stdout != "casino: null\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\n" {
+	if stdout != "casino: null\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\nbalance: null\n" {
 		t.Fatalf("blank stdout %q", stdout)
 	}
 
@@ -100,7 +100,7 @@ func TestSessionInfoSeededRows(t *testing.T) {
 	if code != 0 || stderr != "" {
 		t.Fatalf("brazino exit %d stderr %q stdout %q", code, stderr, stdout)
 	}
-	if stdout != "casino: brazino\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\n" {
+	if stdout != "casino: brazino\ngame: null\nstrategy: null\n"+wantDate+"\nstate: null\nbalance: null\n" {
 		t.Fatalf("brazino stdout %q", stdout)
 	}
 
@@ -109,7 +109,7 @@ func TestSessionInfoSeededRows(t *testing.T) {
 		if code != 0 || stderr != "" {
 			t.Fatalf("%s exit %d stderr %q stdout %q", id, code, stderr, stdout)
 		}
-		if stdout != "casino: onewin\ngame: aviator\nstrategy: null\n"+wantDate+"\nstate: null\n" {
+		if stdout != "casino: onewin\ngame: aviator\nstrategy: null\n"+wantDate+"\nstate: null\nbalance: null\n" {
 			t.Fatalf("%s stdout %q", id, stdout)
 		}
 	}
@@ -126,7 +126,7 @@ func TestSessionInfoSeededRows(t *testing.T) {
 		if code != 0 || stderr != "" {
 			t.Fatalf("%s exit %d stderr %q stdout %q", tc.id, code, stderr, stdout)
 		}
-		want := "casino: onewin\ngame: aviator\nstrategy: fivelow\n" + wantDate + "\nstate: " + tc.state + "\n"
+		want := "casino: onewin\ngame: aviator\nstrategy: fivelow\n" + wantDate + "\nstate: " + tc.state + "\nbalance: null\n"
 		if stdout != want {
 			t.Fatalf("%s stdout %q want %q", tc.id, stdout, want)
 		}
@@ -213,7 +213,7 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 		t.Fatalf("json in stdout: %s", stdout)
 	}
 	lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-	if len(lines) != 5 {
+	if len(lines) != 6 {
 		t.Fatalf("lines %d: %q", len(lines), stdout)
 	}
 	wantStrategy := "strategy: null"
@@ -235,5 +235,8 @@ func assertSessionLines(t *testing.T, stdout, casino, game string) {
 	}
 	if lines[4] != wantState {
 		t.Fatalf("state line: %q want %q", lines[4], wantState)
+	}
+	if !strings.HasPrefix(lines[5], "balance: ") || len(strings.TrimPrefix(lines[5], "balance: ")) == 0 {
+		t.Fatalf("balance line: %q", lines[5])
 	}
 }

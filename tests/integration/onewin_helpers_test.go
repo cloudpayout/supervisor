@@ -40,6 +40,9 @@ type standIn struct {
 	delayHistory      time.Duration
 	delayPills        time.Duration
 	history           []string
+	balance           string
+	currency          string
+	aviaportFrame     bool
 	breakPane         bool
 	noBet             bool
 	visibleCap        int
@@ -109,6 +112,27 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	if r.URL.Path == "/supervisor-balance" {
+		s.mu.Lock()
+		bal := s.balance
+		cur := s.currency
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"balance": bal, "currency": cur})
+		return
+	}
+	if r.URL.Path == "/supervisor-balance-set" {
+		s.mu.Lock()
+		if r.URL.Query().Has("balance") {
+			s.balance = r.URL.Query().Get("balance")
+		}
+		if r.URL.Query().Has("currency") {
+			s.currency = r.URL.Query().Get("currency")
+		}
+		s.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.URL.Path == "/supervisor-history-append" {
 		s.mu.Lock()
 		s.history = append(s.history, r.URL.Query().Get("value"))
@@ -121,12 +145,33 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	history := append([]string(nil), s.history...)
 	noBet := s.noBet
 	breakPane := s.breakPane
+	bal := s.balance
+	cur := s.currency
+	aviaportFrame := s.aviaportFrame
 	if s.visibleCap > 0 && len(history) > s.visibleCap {
 		history = history[len(history)-s.visibleCap:]
 	}
 	delayMS := int(s.delayHistory / time.Millisecond)
 	pillMS := int(s.delayPills / time.Millisecond)
 	s.mu.Unlock()
+	if r.URL.Query().Get("frame") == "aviaport" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, `<!doctype html><html><body>
+<div class="header"><div class="header__game-logo" style="width:32px;height:16px">aviator</div><div class="header__balance"><span id="bal">%s</span><span id="cur">%s</span></div></div>
+<iframe id="aviator-next" title="gameIFrame" src="/?frame=live" style="width:600px;height:400px;border:0"></iframe>
+<script>
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-balance');
+    const d = await r.json();
+    document.getElementById('bal').textContent = d.balance || '';
+    document.getElementById('cur').textContent = d.currency || '';
+  } catch (e) {}
+}, 150);
+</script>
+</body></html>`, html.EscapeString(bal), html.EscapeString(cur))
+		return
+	}
 	if r.URL.Query().Get("frame") == "1" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><html><body><div class="game-logo">aviator</div>%s%s</body></html>`, payoutsHTML(history, delayMS, pillMS), betControlHTML(noBet, breakPane))
@@ -181,6 +226,10 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	if s.spribeConfigError {
 		configErr = "true"
 	}
+	aviaportStr := "false"
+	if aviaportFrame {
+		aviaportStr = "true"
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, `<!doctype html><html><head><style>html,body{margin:0;width:100%%;height:100%%;background:%s}</style></head><body>
 %s
@@ -220,6 +269,7 @@ const block = %s;
 const delay = %d;
 const liveShell = %s;
 const configErr = %s;
+const aviaportFrame = %s;
 const demoModalDelay = %d;
 const repeatDemoModal = %s;
 let demoModalShows = 0;
@@ -236,6 +286,8 @@ function reveal() {
   if (configErr) {
     src.searchParams.set('frame', 'configerr');
     src.searchParams.set('marker', 'spribelaunch.com/aviator');
+  } else if (aviaportFrame) {
+    src.searchParams.set('frame', 'aviaport');
   } else if (liveShell) {
     src.searchParams.set('frame', 'live');
   } else {
@@ -258,7 +310,7 @@ document.querySelector('[data-testid="game-demo-mode-modal-stay-in-demo-button"]
   }
 };
 </script>
-</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, demoModalDelay, repeatDemo)
+</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, aviaportStr, demoModalDelay, repeatDemo)
 }
 
 func (s *standIn) hitsCopy() []standInHit {
