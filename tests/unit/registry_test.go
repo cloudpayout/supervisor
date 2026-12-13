@@ -136,6 +136,25 @@ func TestReconcileStartingTimeoutAndSplitBrain(t *testing.T) {
 	}
 }
 
+func TestReconcileReloadedAtStartingTimeout(t *testing.T) {
+	now := time.Now().UTC()
+	oldCreated := now.Add(-10 * time.Minute)
+	freshReloaded := now.Add(-10 * time.Second)
+	expiredReloaded := now.Add(-61 * time.Second)
+
+	doc := &registry.Document{SchemaVersion: 2, Instances: []registry.Instance{
+		{ID: "reloaded-fresh", State: registry.StateStarting, CreatedAt: oldCreated, ReloadedAt: &freshReloaded, ProfileDir: "/p/rf"},
+		{ID: "reloaded-expired", State: registry.StateStarting, CreatedAt: oldCreated, ReloadedAt: &expiredReloaded, ProfileDir: "/p/re"},
+	}}
+	if !doc.Instances[0].StartingSince().Equal(freshReloaded) {
+		t.Fatalf("StartingSince mismatch: got %v want %v", doc.Instances[0].StartingSince(), freshReloaded)
+	}
+	planned := registry.Plan(doc, now, func(int) bool { return false })
+	if len(planned) != 1 || planned[0].ID != "reloaded-expired" {
+		t.Fatalf("unexpected planned reaps: %+v", planned)
+	}
+}
+
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || (func() bool { return stringIndex(s, sub) >= 0 })())
 }

@@ -24,6 +24,7 @@ type Instance struct {
 	ID         string     `json:"id"`
 	State      State      `json:"state"`
 	CreatedAt  time.Time  `json:"created_at"`
+	ReloadedAt *time.Time `json:"reloaded_at,omitempty"`
 	ProfileDir string     `json:"profile_dir"`
 	OwnerPID   int        `json:"owner_pid,omitempty"`
 	BrowserPID int        `json:"browser_pid,omitempty"`
@@ -47,6 +48,16 @@ type Instance struct {
 	// Lightweight is nil on legacy rows (worker treats as enabled). 013 start writes true or false.
 	// Pointer so false is persisted (bool omitempty would drop false).
 	Lightweight *bool `json:"lightweight,omitempty"`
+}
+
+// StartingSince returns ReloadedAt when the instance was reloaded, otherwise CreatedAt.
+// StartingTimeout is measured from this timestamp so older reloaded instances are not
+// immediately reaped as timed-out starting rows.
+func (inst Instance) StartingSince() time.Time {
+	if inst.ReloadedAt != nil {
+		return *inst.ReloadedAt
+	}
+	return inst.CreatedAt
 }
 
 // LightweightEnabled reports whether 013 lightweight extras apply.
