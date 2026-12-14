@@ -18,6 +18,7 @@ func newWorkerCmd() *cobra.Command {
 	var sessionStdin bool
 	var logPath string
 	var reloaded bool
+	var autoReloaded bool
 	run := &cobra.Command{
 		Use:    "run",
 		Hidden: true,
@@ -31,6 +32,7 @@ func newWorkerCmd() *cobra.Command {
 				SessionStdin: sessionStdin,
 				LogPath:      logPath,
 				Reloaded:     reloaded,
+				AutoReloaded: autoReloaded,
 			})
 		},
 	}
@@ -41,8 +43,25 @@ func newWorkerCmd() *cobra.Command {
 	run.Flags().BoolVar(&sessionStdin, "session-stdin", false, "read session snapshot from stdin")
 	run.Flags().StringVar(&logPath, "log-path", "", "instance log file")
 	run.Flags().BoolVar(&reloaded, "reloaded", false, "instance was reloaded")
+	run.Flags().BoolVar(&autoReloaded, "auto-reloaded", false, "instance was automatically reloaded")
 	_ = run.MarkFlagRequired("id")
 	_ = run.MarkFlagRequired("log-path")
 	workerCmd.AddCommand(run)
+
+	var autoID string
+	var autoOwnerPID int
+	autoReload := &cobra.Command{
+		Use:    "auto-reload",
+		Hidden: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runAutoReload(autoID, autoOwnerPID, worker.EffectiveAutoReloadCooldown())
+		},
+	}
+	autoReload.Flags().StringVar(&autoID, "id", "", "instance id")
+	autoReload.Flags().IntVar(&autoOwnerPID, "owner-pid", 0, "expected owner PID")
+	_ = autoReload.MarkFlagRequired("id")
+	_ = autoReload.MarkFlagRequired("owner-pid")
+	workerCmd.AddCommand(autoReload)
+
 	return workerCmd
 }

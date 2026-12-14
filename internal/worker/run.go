@@ -21,6 +21,7 @@ import (
 	"github.com/cloudpayout/supervisor/internal/browser"
 	"github.com/cloudpayout/supervisor/internal/casino"
 	"github.com/cloudpayout/supervisor/internal/logfmt"
+	"github.com/cloudpayout/supervisor/internal/metrics"
 	"github.com/cloudpayout/supervisor/internal/proc"
 	"github.com/cloudpayout/supervisor/internal/registry"
 	"github.com/cloudpayout/supervisor/internal/session"
@@ -33,6 +34,7 @@ type RunOptions struct {
 	SessionStdin bool
 	LogPath      string
 	Reloaded     bool
+	AutoReloaded bool
 }
 
 // Run owns one chromedp session until the browser exits or SIGTERM arrives.
@@ -202,6 +204,9 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 		sink.Error(err.Error())
 		return err
 	}
+	if opts.AutoReloaded {
+		sink.Notice("auto-reload completed")
+	}
 	if hasAviator {
 		sink.Notice("entry entering")
 	}
@@ -261,6 +266,28 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 		sink.Error(err.Error())
 		stopCapture(listenCancel, captureDone, socketPath)
 		return err
+	}
+
+	stateChanged := make(chan struct{}, 1)
+	startMemMonitor := func() {
+		if inst.MemoryLimitBytes == 0 || inst.WarningBytes() == 0 {
+			return
+		}
+		mon := &MemoryMonitor{
+			Store:        reg,
+			ID:           id,
+			OwnerPID:     owner,
+			PollInterval: EffectivePollInterval(),
+			Cooldown:     EffectiveAutoReloadCooldown(),
+			StateChanged: stateChanged,
+			Sample: func() (uint64, bool) {
+				snap := metrics.Aggregate(owner, browserPID)
+				return snap.MemoryRSS, snap.OK
+			},
+			LogNotice: sink.Notice,
+			LogError:  sink.Error,
+		}
+		go mon.Run(taskCtx)
 	}
 
 	if hasAviator {
@@ -344,8 +371,17 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 				doc.Instances[i].ActivityState = string(st)
 				return nil
 			})
+			if st == strategy.StateWaiting {
+				select {
+				case stateChanged <- struct{}{}:
+				default:
+				}
+			}
 		}
 		go RunStrategy(taskCtx, prog, prefs.AutoCashout, prefs.BetAmount, scores, taskCancel, sink.Notice, onState)
+		startMemMonitor()
+	} else {
+		startMemMonitor()
 	}
 
 	<-taskCtx.Done()

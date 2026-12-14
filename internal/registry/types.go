@@ -21,11 +21,12 @@ const StartingTimeout = 60 * time.Second
 
 // Instance is one tracked browser session.
 type Instance struct {
-	ID         string     `json:"id"`
-	State      State      `json:"state"`
-	CreatedAt  time.Time  `json:"created_at"`
-	ReloadedAt *time.Time `json:"reloaded_at,omitempty"`
-	ProfileDir string     `json:"profile_dir"`
+	ID               string     `json:"id"`
+	State            State      `json:"state"`
+	CreatedAt        time.Time  `json:"created_at"`
+	ReloadedAt       *time.Time `json:"reloaded_at,omitempty"`
+	LastAutoReloadAt *time.Time `json:"last_auto_reload_at,omitempty"`
+	ProfileDir       string     `json:"profile_dir"`
 	OwnerPID   int        `json:"owner_pid,omitempty"`
 	BrowserPID int        `json:"browser_pid,omitempty"`
 	LogPath    string     `json:"log_path,omitempty"`
@@ -71,6 +72,18 @@ func (inst Instance) LightweightEnabled() bool {
 
 // NoteThresholdExceeded is the fixed status NOTE when RSS is at or above the warning line.
 const NoteThresholdExceeded = "threshold exceeded"
+
+// NoteThresholdReloadPending is the fixed status NOTE when RSS is at or above the
+// warning line while automatic reload is deferred due to careful/betting activity state.
+const NoteThresholdReloadPending = "threshold exceeded (reload pending)"
+
+// AutoReloadCooldown is the minimum interval between automatic RAM-usage reloads.
+const AutoReloadCooldown = 60 * time.Second
+
+// InAutoReloadCooldown reports whether an automatic reload is still within cooldown at now.
+func (inst Instance) InAutoReloadCooldown(now time.Time, cooldown time.Duration) bool {
+	return inst.LastAutoReloadAt != nil && cooldown > 0 && now.Sub(*inst.LastAutoReloadAt) < cooldown
+}
 
 // WarningBytes is floor(limit * percent / 100). Zero when no limit is configured.
 func (inst Instance) WarningBytes() uint64 {

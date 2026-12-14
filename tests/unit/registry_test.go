@@ -155,6 +155,63 @@ func TestReconcileReloadedAtStartingTimeout(t *testing.T) {
 	}
 }
 
+func TestLastAutoReloadAtRoundTripAndCooldown(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "instances.json")
+	store := registry.Store{Path: path}
+	now := time.Now().UTC().Truncate(time.Second)
+
+	if err := store.Update(func(doc *registry.Document) error {
+		doc.SchemaVersion = registry.SchemaVersionV2
+		doc.Instances = append(doc.Instances,
+			registry.Instance{ID: "no-auto", State: registry.StateRunning, CreatedAt: now, ProfileDir: "/p/1"},
+			registry.Instance{ID: "with-auto", State: registry.StateRunning, CreatedAt: now, LastAutoReloadAt: &now, ProfileDir: "/p/2"},
+		)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !contains(string(raw), `"last_auto_reload_at"`) {
+		t.Fatalf("missing last_auto_reload_at in json: %s", raw)
+	}
+
+	var noAuto, withAuto registry.Instance
+	if err := store.View(func(doc *registry.Document) error {
+		noAuto = doc.Instances[0]
+		withAuto = doc.Instances[1]
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if noAuto.LastAutoReloadAt != nil {
+		t.Fatalf("expected nil LastAutoReloadAt, got %v", noAuto.LastAutoReloadAt)
+	}
+	if withAuto.LastAutoReloadAt == nil || !withAuto.LastAutoReloadAt.Equal(now) {
+		t.Fatalf("expected LastAutoReloadAt=%v, got %v", now, withAuto.LastAutoReloadAt)
+	}
+
+	if noAuto.InAutoReloadCooldown(now, registry.AutoReloadCooldown) {
+		t.Fatal("nil LastAutoReloadAt must not be in cooldown")
+	}
+	if withAuto.InAutoReloadCooldown(now.Add(59*time.Second), 0) {
+		t.Fatal("zero cooldown must return false")
+	}
+	if !withAuto.InAutoReloadCooldown(now.Add(59*time.Second), registry.AutoReloadCooldown) {
+		t.Fatal("59s < 60s must be in cooldown")
+	}
+	if withAuto.InAutoReloadCooldown(now.Add(60*time.Second), registry.AutoReloadCooldown) {
+		t.Fatal("exact 60s must have exited cooldown")
+	}
+	if withAuto.InAutoReloadCooldown(now.Add(61*time.Second), registry.AutoReloadCooldown) {
+		t.Fatal("61s > 60s must not be in cooldown")
+	}
+}
+
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || len(sub) == 0 || (func() bool { return stringIndex(s, sub) >= 0 })())
 }

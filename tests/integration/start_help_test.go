@@ -28,7 +28,7 @@ func TestStartHelp(t *testing.T) {
 		if !strings.Contains(text, "path") || !strings.Contains(text, "blank") || !strings.Contains(text, "--headless") {
 			t.Fatalf("help missing expected text: %s", text)
 		}
-		for _, need := range []string{"--no-lightweight", "--memory-limit", "--threshold", "MiB"} {
+		for _, need := range []string{"--no-lightweight", "--memory-limit", "--threshold", "MiB", "automatic", "careful", "betting", "60-second"} {
 			if !strings.Contains(text, need) {
 				t.Fatalf("help missing %s: %s", need, text)
 			}
@@ -66,7 +66,7 @@ func TestStartHelp(t *testing.T) {
 		t.Fatalf("status --help: %v %s", err, sout)
 	}
 	stext := string(sout)
-	for _, need := range []string{"NOTE", "threshold exceeded", "MiB"} {
+	for _, need := range []string{"NOTE", "threshold exceeded", "threshold exceeded (reload pending)", "MiB"} {
 		if !strings.Contains(stext, need) {
 			t.Fatalf("status help missing %s: %s", need, stext)
 		}
