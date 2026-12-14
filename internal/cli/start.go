@@ -35,9 +35,9 @@ func newStartCmd() *cobra.Command {
 			"Headed starts use full Chrome (CHROME_PATH or PATH) and only headed-safe extras. " +
 			"Pass --no-lightweight to skip all lightweight and RAM-tuning flags (headed and headless). " +
 			"Memory figures are mebibytes (MiB), not decimal megabytes. " +
-			"--memory-limit sets a status warning policy only (NOTE column); it does not cap Chrome RSS. " +
-			"--memory-limit accepts M/MiB and G/GiB (rejects MB/GB). " +
-			"--threshold is 1-100 and requires --memory-limit; omitted with a limit means 100.",
+			"--memory-limit and --threshold (1-100, default 100) enable automatic full reload under the same instance ID when aggregated memory reaches the threshold. " +
+			"Automatic reload defers while a strategy-backed instance is in careful or betting until it returns to waiting or null, with a minimum 60-second cooldown between automatic reloads. " +
+			"--memory-limit accepts M/MiB and G/GiB (rejects MB/GB); --threshold requires --memory-limit.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// pflag treats an undefined -h as help. A hidden flag claims that
@@ -58,8 +58,8 @@ func newStartCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&headless, "headless", false, "Run Chrome without a window (1280x720 layout)")
 	cmd.Flags().BoolVar(&noLightweight, "no-lightweight", false, "Skip lightweight Chrome extras (headed and headless)")
-	cmd.Flags().StringVar(&memoryLimit, "memory-limit", "", "Max memory in mebibytes: M, MiB, G, or GiB (not MB/GB)")
-	cmd.Flags().IntVar(&threshold, "threshold", 0, "Warn in status NOTE at this percent of --memory-limit (1-100)")
+	cmd.Flags().StringVar(&memoryLimit, "memory-limit", "", "Max memory in mebibytes for automatic reload: M, MiB, G, or GiB (not MB/GB)")
+	cmd.Flags().IntVar(&threshold, "threshold", 0, "Trigger automatic reload at this percent of --memory-limit (1-100, default 100)")
 	cmd.Flags().Bool("help", false, "help for start")
 	cmd.Flags().BoolP("shorthand-h", "h", false, "rejected")
 	_ = cmd.Flags().MarkHidden("shorthand-h")
