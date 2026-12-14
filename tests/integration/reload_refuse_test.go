@@ -313,8 +313,9 @@ func TestReloadCASExclusionAndTOCTOU(t *testing.T) {
 	snap := session.Snapshot{
 		HasSession: true,
 		Casino:     "onewin",
+		Game:       "aviator",
 		Cookies:    []session.Cookie{{Name: "sid", Value: "secret-cas-token", Domain: "127.0.0.1", Path: "/"}},
-		Prefs:      session.PlayPreferences{AutoCashout: 2.0, Strategy: "fivelow"},
+		Prefs:      session.PlayPreferences{Game: "aviator", AutoCashout: 2.0, Strategy: "fivelow", BetAmount: 5},
 	}
 	encoded, err := session.EncodeSnapshot(snap)
 	if err != nil {

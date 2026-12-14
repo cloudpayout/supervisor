@@ -11,7 +11,7 @@ func TestCasinosCommandList(t *testing.T) {
 	bin := supervisorBin(t)
 	env, _ := isolatedEnv(t)
 
-	want := "brazino\n - aviator\nonewin\n - aviator\n"
+	want := "brazino\n - aviator\nonewin\n - aviator\n - luckyjet\n"
 	var first string
 	for i := 0; i < 3; i++ {
 		cmd := execCommand(bin, env, "casinos")
@@ -58,7 +58,7 @@ func TestCasinosCommandOfflineAndReadOnly(t *testing.T) {
 	if stderr.Len() != 0 {
 		t.Fatalf("expected empty stderr, got %q", stderr.String())
 	}
-	want := "brazino\n - aviator\nonewin\n - aviator\n"
+	want := "brazino\n - aviator\nonewin\n - aviator\n - luckyjet\n"
 	if string(out) != want {
 		t.Fatalf("want %q, got %q", want, string(out))
 	}

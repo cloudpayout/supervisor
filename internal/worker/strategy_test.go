@@ -874,3 +874,69 @@ func TestVerifyPaneStepRetryable(t *testing.T) {
 		}
 	}
 }
+
+func TestRunStrategySingleClickPerCompletedRound(t *testing.T) {
+	prog, err := strategy.Load("fivelow")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := NewScoresBinding("luckyjet")
+	b.BeginSessionRecording()
+	b.mergeVisibleIntoSession([]string{"2.00x"})
+
+	var mu sync.Mutex
+	var states []strategy.ActivityState
+	var bets int
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runStrategyWithDeps(ctx, prog, 2.0, 5.0, b, cancel, func(string) {}, strategyRunnerDeps{
+			pollInterval: 10 * time.Millisecond,
+			verify:       func(context.Context, float64, float64) error { return nil },
+			placeBet: func(context.Context) error {
+				mu.Lock()
+				bets++
+				mu.Unlock()
+				return nil
+			},
+			onState: func(st strategy.ActivityState) {
+				mu.Lock()
+				states = append(states, st)
+				mu.Unlock()
+			},
+		})
+	}()
+
+	// Complete 5 low live rounds -> fivelow fires bet once, transitions to betting.
+	b.mergeVisibleIntoSession([]string{"2.00x", "1.50x"})
+	b.mergeVisibleIntoSession([]string{"2.00x", "1.50x", "1.40x"})
+	b.mergeVisibleIntoSession([]string{"2.00x", "1.50x", "1.40x", "1.30x"})
+	b.mergeVisibleIntoSession([]string{"2.00x", "1.50x", "1.40x", "1.30x", "1.20x"})
+	b.mergeVisibleIntoSession([]string{"2.00x", "1.50x", "1.40x", "1.30x", "1.20x", "1.10x"})
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		n := bets
+		mu.Unlock()
+		if n >= 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	// Let several poll ticks pass with no new round completed -> still only 1 bet.
+	time.Sleep(60 * time.Millisecond)
+	cancel()
+	<-done
+
+	mu.Lock()
+	defer mu.Unlock()
+	if bets != 1 {
+		t.Fatalf("expected exactly 1 bet click for 1 completed round, got %d", bets)
+	}
+	if len(states) == 0 || states[len(states)-1] != strategy.StateBetting {
+		t.Fatalf("expected betting state transition, got %v", states)
+	}
+}

@@ -268,3 +268,26 @@ func TestDirectAviatorNextBalanceFallbackFrameSelection(t *testing.T) {
 		t.Fatal("expected hasAviaportContext true when aviaport CDP target is present")
 	}
 }
+
+func TestLuckyJetBalanceNormalizationAndTargetSelection(t *testing.T) {
+	if got := NormalizeBalance("32.02"); got != "32.02" {
+		t.Fatalf("32.02 -> %q", got)
+	}
+	if got := NormalizeBalance("0.00"); got != "0.00" {
+		t.Fatalf("0.00 -> %q", got)
+	}
+	if got := NormalizeBalance("null"); got != "" {
+		t.Fatalf("null -> %q", got)
+	}
+	if !strings.Contains(readLuckyJetBalanceJS, `span[data-balance]`) {
+		t.Fatalf("readLuckyJetBalanceJS missing span[data-balance]")
+	}
+	frames := []*cdp.Frame{
+		{ID: "outer", URL: "https://1win.com/casino/play/v_1wingames:luckyjet"},
+		{ID: "lj", URL: "https://1play.gamedev-tech.cc/"},
+	}
+	got := pickPreferredLuckyJetFrame(frames)
+	if got == nil || got.ID != "lj" {
+		t.Fatalf("expected 1play.gamedev-tech.cc frame, got %+v", got)
+	}
+}

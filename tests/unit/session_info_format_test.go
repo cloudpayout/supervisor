@@ -54,3 +54,17 @@ func TestFormatSessionInfoZeroBalance(t *testing.T) {
 		t.Fatalf("got %q want %q", got, want)
 	}
 }
+
+func TestFormatSessionInfoLuckyJet(t *testing.T) {
+	got := cli.FormatSessionInfo(registry.Instance{
+		Casino:        "onewin",
+		Game:          "luckyjet",
+		Strategy:      "threelow",
+		ActivityState: "careful",
+		CreatedAt:     time.Date(2026, 12, 13, 23, 15, 0, 0, time.UTC),
+	}, "32.02")
+	want := "casino: onewin\ngame: luckyjet\nstrategy: threelow\ndate: 2026-12-13 23:15\nstate: careful\nbalance: 32.02\n"
+	if got != want {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}

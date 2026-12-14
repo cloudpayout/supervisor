@@ -38,6 +38,7 @@ const (
 type ScoresBinding struct {
 	mu              sync.Mutex
 	refreshMu       sync.Mutex
+	game            string
 	session         []string
 	lastVisible     []string
 	pendingVisible  []string
@@ -48,6 +49,36 @@ type ScoresBinding struct {
 	installed       bool
 	gameCtx         map[target.ID]context.Context
 	knownTargets    map[target.ID]string
+}
+
+// NewScoresBinding creates a ScoresBinding configured for the given crash game ("aviator" or "luckyjet").
+func NewScoresBinding(game string) *ScoresBinding {
+	return &ScoresBinding{game: game}
+}
+
+func (b *ScoresBinding) isLuckyJet() bool {
+	return b != nil && b.game == "luckyjet"
+}
+
+func (b *ScoresBinding) readScript() string {
+	if b.isLuckyJet() {
+		return readLuckyJetScoresJS
+	}
+	return readScoresJS
+}
+
+func (b *ScoresBinding) observerScript() string {
+	if b.isLuckyJet() {
+		return installLuckyJetScoresObserverJS
+	}
+	return installScoresObserverJS
+}
+
+func (b *ScoresBinding) pickTarget(infos []*target.Info) *target.Info {
+	if b.isLuckyJet() {
+		return pickFirstLuckyJetCDPTarget(infos)
+	}
+	return pickFirstAviatorNextCDPTarget(infos)
 }
 
 // Apply stores a valid v1 visible-strip snapshot by merging it into the session log.
@@ -354,7 +385,7 @@ func compactScores(in []string) []string {
 	out := make([]string, 0, len(in))
 	for _, s := range in {
 		s = strings.TrimSpace(s)
-		if s != "" {
+		if s != "" && s != "?" {
 			out = append(out, s)
 		}
 	}
@@ -428,6 +459,9 @@ func (b *ScoresBinding) SnapshotJSON() ([]byte, error) {
 	scores := b.session
 	b.mu.Unlock()
 	if !has {
+		if b.isLuckyJet() {
+			return nil, fmt.Errorf("luckyjet not ready")
+		}
 		return nil, fmt.Errorf("aviator not ready")
 	}
 	if scores == nil {
@@ -515,7 +549,14 @@ func (b *ScoresBinding) pollKnownTargets(ctx context.Context) {
 }
 
 func (b *ScoresBinding) noteTarget(id target.ID, url string) {
-	if b == nil || id == "" || !aviatorNextCDPTargetURL(url) {
+	if b == nil || id == "" {
+		return
+	}
+	matched := aviatorNextCDPTargetURL(url)
+	if b.isLuckyJet() {
+		matched = luckyJetCDPTargetURL(url)
+	}
+	if !matched {
 		return
 	}
 	b.mu.Lock()
@@ -658,6 +699,96 @@ const readScoresJS = `(() => {
 	return JSON.stringify(scores);
 })()`
 
+const installLuckyJetScoresObserverJS = `(() => {
+	function publish(win, scores) {
+		const payload = JSON.stringify({v:1, kind:"snapshot", scores: scores});
+		const fn = (win && win.supervisorAviatorScores) || window.supervisorAviatorScores;
+		if (typeof fn === "function") fn(payload);
+	}
+	function readHistory(history) {
+		return [...history.children]
+			.map((el) => (el.textContent || "").trim())
+			.filter((t) => t !== "" && t !== "?");
+	}
+	function armHistory(doc, win, history) {
+		if (!doc || !win || !history) return "wait";
+		if (win.__supervisorScoresObs) return "ok";
+		function snapshot() {
+			publish(win, readHistory(history));
+		}
+		const obs = new MutationObserver((mutationsList) => {
+			let addedScore = false;
+			for (const mutation of mutationsList) {
+				if (mutation.type === "childList" && mutation.addedNodes.length > 0) {
+					mutation.addedNodes.forEach((node) => {
+						if (node.nodeType === Node.ELEMENT_NODE && (node.textContent || "").trim() !== "?") {
+							addedScore = true;
+						}
+					});
+				}
+			}
+			if (addedScore) snapshot();
+		});
+		obs.observe(history, {childList: true});
+		win.__supervisorScoresObs = true;
+		snapshot();
+		return "ok";
+	}
+	function ensure(doc, win) {
+		if (!doc || !win) return "wait";
+		if (win.__supervisorScoresObs) return "ok";
+		const history = doc.querySelector("div[data-history-strip]");
+		if (history) return armHistory(doc, win, history);
+		if (win.__supervisorScoresBootstrap) return "pending";
+		const root = doc.documentElement || doc;
+		if (!root) return "wait";
+		win.__supervisorScoresBootstrap = true;
+		const boot = new MutationObserver(() => {
+			const found = doc.querySelector("div[data-history-strip]");
+			if (!found) return;
+			boot.disconnect();
+			armHistory(doc, win, found);
+		});
+		boot.observe(root, {childList: true, subtree: true});
+		return "pending";
+	}
+	let pending = false;
+	const frames = [...document.querySelectorAll("iframe")];
+	for (const f of frames) {
+		try {
+			const result = ensure(f.contentDocument, f.contentWindow);
+			if (result === "ok") return "ok";
+			if (result === "pending") pending = true;
+		} catch (_) {}
+	}
+	const top = ensure(document, window);
+	if (top === "ok") return "ok";
+	if (top === "pending" || pending) return "pending";
+	return "wait";
+})()`
+
+const readLuckyJetScoresJS = `(() => {
+	function read(doc) {
+		if (!doc) return null;
+		const history = doc.querySelector("div[data-history-strip]");
+		if (!history) return null;
+		return [...history.children]
+			.map((el) => (el.textContent || "").trim())
+			.filter((t) => t !== "" && t !== "?");
+	}
+	let scores = read(document);
+	if (!scores) {
+		for (const f of document.querySelectorAll("iframe")) {
+			try {
+				const inner = read(f.contentDocument);
+				if (inner) { scores = inner; break; }
+			} catch (_) {}
+		}
+	}
+	if (!scores) return "";
+	return JSON.stringify(scores);
+})()`
+
 // RequestSnapshot runs a bounded scores read for one SCORES socket request.
 func (b *ScoresBinding) RequestSnapshot(parent context.Context) ([]byte, error) {
 	readCtx, cancel := context.WithTimeout(parent, scoresRefreshHandler)
@@ -731,7 +862,7 @@ func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, boo
 	tcancel()
 	if err == nil {
 		infos = b.mergeScoreTargets(infos)
-		if info := pickFirstAviatorNextCDPTarget(infos); info != nil {
+		if info := b.pickTarget(infos); info != nil {
 			if visible, ok := b.pullVisibleEphemeral(ctx, info.TargetID); ok {
 				if len(visible) > 0 {
 					cands = append(cands, visible)
@@ -745,7 +876,13 @@ func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, boo
 	frames, ferr := listPageFrames(listCtx)
 	listCancel()
 	if ferr == nil {
-		if fr := pickPreferredGameFrame(frames, autocashoutGameFrameURL); fr != nil {
+		var fr *cdp.Frame
+		if b.isLuckyJet() {
+			fr = pickPreferredLuckyJetFrame(frames)
+		} else {
+			fr = pickPreferredGameFrame(frames, autocashoutGameFrameURL)
+		}
+		if fr != nil {
 			if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
 				if visible, ok := b.pullVisibleEphemeral(ctx, id); ok {
 					if len(visible) > 0 {
@@ -756,7 +893,7 @@ func (b *ScoresBinding) pullPreferredVisible(ctx context.Context) ([]string, boo
 				}
 			}
 			probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
-			raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readScoresJS, isolatedWorldEval{
+			raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, b.readScript(), isolatedWorldEval{
 				WorldName: "supervisorScores",
 			})
 			cancel()
@@ -820,15 +957,21 @@ func parseVisibleJSON(raw string) ([]string, bool) {
 func (b *ScoresBinding) pullVisible(ctx context.Context) ([]string, bool) {
 	probe, cancel := context.WithTimeout(ctx, scoresReadProbe)
 	defer cancel()
-	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](readScoresJS))
+	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](b.readScript()))
 	if err != nil {
 		return nil, false
 	}
 	return parseVisibleJSON(raw)
 }
 
-// InstallAviatorScoresObserver injects a bootstrap MutationObserver in the Spribe
-// game document and seeds the in-memory snapshot when the strip is reachable.
+// InstallScoresObserverForGame injects a bootstrap MutationObserver in the game
+// document (Aviator or Lucky Jet) and seeds the in-memory snapshot.
+func InstallScoresObserverForGame(ctx context.Context, b *ScoresBinding) error {
+	return InstallAviatorScoresObserver(ctx, b)
+}
+
+// InstallAviatorScoresObserver injects a bootstrap MutationObserver in the game
+// document and seeds the in-memory snapshot when the strip is reachable.
 // Entry=ready is not gated on this goroutine; failure only affects push updates.
 func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 	deadline := time.Now().Add(scoresObserverBudget)
@@ -836,9 +979,10 @@ func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 	pullFrameTree := func() {
 		lastPull = time.Now()
 		// Same OOPIF frame-tree read as SCORES / game scores; binding-only install
-		// often misses aviator-next when CDP Targets list only the 1win tab.
+		// often misses OOPIF targets when CDP Targets list only the 1win tab.
 		b.Refresh(ctx)
 	}
+	obsJS := b.observerScript()
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
 			return fmt.Errorf("scores unavailable")
@@ -848,7 +992,7 @@ func InstallAviatorScoresObserver(ctx context.Context, b *ScoresBinding) error {
 			return err
 		}
 		if state == "wait" {
-			result, evalErr := chromedp.Run(ctx, chromedp.Evaluate[string](installScoresObserverJS))
+			result, evalErr := chromedp.Run(ctx, chromedp.Evaluate[string](obsJS))
 			if evalErr == nil {
 				state = result
 			}
@@ -892,7 +1036,7 @@ func installScoresInTargets(ctx context.Context, b *ScoresBinding) (string, erro
 	if err != nil {
 		return "wait", fmt.Errorf("scores unavailable")
 	}
-	info := pickFirstAviatorNextCDPTarget(infos)
+	info := b.pickTarget(infos)
 	if info == nil {
 		return "wait", nil
 	}
@@ -901,7 +1045,7 @@ func installScoresInTargets(ctx context.Context, b *ScoresBinding) (string, erro
 		return "wait", nil
 	}
 	probe, probeCancel := context.WithTimeout(frameCtx, 2*time.Second)
-	result, evalErr := chromedp.Run(probe, chromedp.Evaluate[string](installScoresObserverJS))
+	result, evalErr := chromedp.Run(probe, chromedp.Evaluate[string](b.observerScript()))
 	probeCancel()
 	if evalErr != nil {
 		return "wait", nil

@@ -24,15 +24,18 @@ func TestSessionConfigSocketFraming(t *testing.T) {
 	snap := session.Snapshot{
 		HasSession: true,
 		Casino:     "onewin",
+		Game:       "aviator",
 		Cookies: []session.Cookie{
 			{Name: "sid", Value: "super-secret-cookie", Domain: "127.0.0.1", Path: "/", Expires: &exp, Secure: true, HTTPOnly: true, SameSite: "Lax"},
 		},
 		Prefs: session.PlayPreferences{
+			Game:        "aviator",
 			Currency:    "USD",
 			Demo:        true,
 			Locale:      "en",
 			AutoCashout: 2.0,
 			Strategy:    "fivelow",
+			BetAmount:   5,
 		},
 	}
 	encoded, err := session.EncodeSnapshot(snap)

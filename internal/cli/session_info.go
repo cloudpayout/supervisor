@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/cloudpayout/supervisor/internal/casino"
 	"github.com/cloudpayout/supervisor/internal/registry"
 	"github.com/cloudpayout/supervisor/internal/worker"
 )
@@ -41,7 +40,7 @@ func newSessionInfoCmd() *cobra.Command {
 strategy is the bundled name for a strategy-backed run, or null.
 date is UTC as YYYY-MM-DD HH:MM.
 state is the current strategy activity (waiting, careful, betting), or null when no strategy is active.
-balance shows the current account balance for a running, Aviator-ready instance, or null when unavailable.
+balance shows the current account balance for a running, ready crash-game instance (aviator or luckyjet), or null when unavailable.
 A missing instance ID is a usage error. An unknown ID is not found.
 Success writes only those lines to standard output. Failures leave standard output empty.`,
 		Args: cobra.ExactArgs(1),
@@ -61,8 +60,8 @@ func FormatSessionInfo(inst registry.Instance, balance string) string {
 	game := "null"
 	if inst.Casino != "" {
 		casinoID = inst.Casino
-		if found, err := casino.Lookup(inst.Casino); err == nil && found.Game != "" {
-			game = found.Game
+		if g := inst.ResolvedGame(); g != "" {
+			game = g
 		}
 	}
 	strategyName := "null"
@@ -85,8 +84,8 @@ func sessionBalanceEligible(inst registry.Instance) bool {
 	if inst.State != registry.StateRunning || inst.Entry != "ready" || inst.Casino == "" {
 		return false
 	}
-	found, err := casino.Lookup(inst.Casino)
-	return err == nil && found.Game == "aviator"
+	game := inst.ResolvedGame()
+	return game == "aviator" || game == "luckyjet"
 }
 
 func runSessionInfo(id string) error {

@@ -21,6 +21,7 @@ const MaxSnapshotBytes = 4 << 20
 type Snapshot struct {
 	HasSession   bool            `json:"has_session"`
 	Casino       string          `json:"casino,omitempty"`
+	Game         string          `json:"game,omitempty"`
 	Cookies      []Cookie        `json:"cookies,omitempty"`
 	Prefs        PlayPreferences `json:"prefs,omitempty"`
 	PageOverride string          `json:"page_override,omitempty"`
@@ -29,8 +30,8 @@ type Snapshot struct {
 // Validate checks structural and casino constraints without leaking cookie values in errors.
 func (s Snapshot) Validate() error {
 	if !s.HasSession {
-		if s.Casino != "" || len(s.Cookies) > 0 {
-			return fmt.Errorf("session snapshot: blank snapshot must not carry casino or cookies")
+		if s.Casino != "" || s.Game != "" || len(s.Cookies) > 0 {
+			return fmt.Errorf("session snapshot: blank snapshot must not carry casino, game, or cookies")
 		}
 		return nil
 	}
@@ -40,6 +41,19 @@ func (s Snapshot) Validate() error {
 	found, err := casino.Lookup(s.Casino)
 	if err != nil {
 		return fmt.Errorf("session snapshot: %w", err)
+	}
+	gameID := s.Game
+	if gameID == "" {
+		gameID = s.Prefs.Game
+	}
+	if gameID == "" {
+		return fmt.Errorf("session snapshot: game is required")
+	}
+	if !found.SupportsGame(gameID) {
+		return fmt.Errorf("session snapshot: game %q is not supported for %s", gameID, found.ID)
+	}
+	if s.Prefs.Game != "" && s.Prefs.Game != gameID {
+		return fmt.Errorf("session snapshot: prefs.game %q does not match game %q", s.Prefs.Game, gameID)
 	}
 	if len(s.Cookies) < 1 {
 		return fmt.Errorf("session snapshot: cookies must contain at least one cookie")
@@ -52,7 +66,7 @@ func (s Snapshot) Validate() error {
 			return fmt.Errorf("session snapshot: cookie %d: value is empty", i)
 		}
 	}
-	if found.Game == "aviator" {
+	if gameID == "aviator" || gameID == "luckyjet" {
 		if math.IsNaN(s.Prefs.AutoCashout) || math.IsInf(s.Prefs.AutoCashout, 0) || s.Prefs.AutoCashout < 0 {
 			return fmt.Errorf("session snapshot: auto_cashout must be a non-negative number")
 		}
@@ -61,6 +75,9 @@ func (s Snapshot) Validate() error {
 		}
 		if _, err := strategy.Load(s.Prefs.Strategy); err != nil {
 			return fmt.Errorf("session snapshot: %w", err)
+		}
+		if math.IsNaN(s.Prefs.BetAmount) || math.IsInf(s.Prefs.BetAmount, 0) || s.Prefs.BetAmount <= 0 {
+			return fmt.Errorf("session snapshot: bet_amount must be a positive number")
 		}
 	}
 	return nil

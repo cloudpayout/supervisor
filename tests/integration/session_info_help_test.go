@@ -12,7 +12,7 @@ func TestSessionInfoHelp(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d stderr %s stdout %s", code, stderr, stdout)
 	}
-	for _, want := range []string{"instance", "casino", "game", "strategy", "date", "state", "waiting", "careful", "betting", "balance", "null", "casino: onewin", "balance: "} {
+	for _, want := range []string{"instance", "casino", "game", "strategy", "date", "state", "waiting", "careful", "betting", "balance", "null", "casino: onewin", "balance: ", "luckyjet"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("help missing %q:\n%s", want, stdout)
 		}
