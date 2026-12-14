@@ -1,0 +1,8 @@
+# Wait for 1 round in [2.00x, 3.00x], then bet once.
+# After betting, wait 10 completed rounds before looking for the next purple round.
+when newest atleast 2.00
+when newest atmost 3.00
+bet
+wait rounds 10
+skip
+loop

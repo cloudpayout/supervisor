@@ -1,0 +1,6 @@
+# Wait for a high round (> 10.00x), then wait for 3 low rounds before betting.
+when newest above 10.00
+skip
+when last 3 below 2.00
+bet
+loop

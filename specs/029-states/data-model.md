@@ -46,19 +46,19 @@ Given `(c Cursor, scores []float64)` when not currently in `betting`:
 1. **No active block remaining** (`c.Block < 0 || c.Block >= len(p.Blocks)`):
    - Return `waiting`.
 2. Let `b = p.Blocks[c.Block]`, `remainingWait = max(0, b.WaitRounds - c.Rounds)`.
-3. **Block contains one or more `last_below` conditions with `K >= 2`**:
-   - For each `last_below` condition `cond` with `cond.K >= 2`, compute `streak(cond)` = count of consecutive trailing elements in `scores` strictly `< cond.X`.
-   - A condition `cond` is **broken on the newest round** if `streak(cond) == 0` (meaning `len(scores) == 0` or `scores[len(scores)-1] >= cond.X`).
-   - Return `careful` if there exists at least one `last_below` condition `cond` (`cond.K >= 2`) such that:
+3. **Block contains one or more `last_*` conditions with `K >= 2`**:
+   - For each `last_*` condition `cond` with `cond.K >= 2`, compute `streak(cond)` = count of consecutive trailing elements in `scores` matching `cond`.
+   - A condition `cond` is **broken on the newest round** if `streak(cond) == 0` (meaning `len(scores) == 0` or the newest score does not match `cond`).
+   - Return `careful` if there exists at least one `last_*` condition `cond` (`cond.K >= 2`) such that:
      - `streak(cond) >= 1`, AND
      - `remainingWait <= cond.K - 1`, AND
-     - no `last_below` condition `other` in `b.Conds` with `other.K >= cond.K` has `streak(other) == 0`.
+     - no `last_*` condition `other` in `b.Conds` with `other.K >= cond.K` has `streak(other) == 0`.
    - Otherwise return `waiting`.
-4. **Block has NO `last_below` with `K >= 2`, and `len(b.Conds) == 0` (wait-only or bare `bet` block)**:
+4. **Block has NO `last_*` with `K >= 2`, and `len(b.Conds) == 0` (wait-only or bare `bet` block)**:
    - If `b.WaitRounds <= 1` (i.e. `0` or `1`): return `careful`.
    - Else (`b.WaitRounds >= 2`): return `careful` if `c.Rounds >= 1`, else `waiting`.
-5. **Block has NO `last_below` with `K >= 2`, and has single-round condition(s) (`newest_*` or `last_below` with `K == 1`)**:
-   - Return `careful` if `remainingWait <= 1`, else `waiting`.
+5. **Block has NO `last_*` with `K >= 2`, and has single-round condition(s) (`newest_*` or `last_*` with `K == 1`)**:
+   - Return `waiting` while scanning; transitions directly to `betting` when a matching round fires.
 
 ## State Transition Lifecycle
 

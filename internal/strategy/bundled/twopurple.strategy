@@ -1,0 +1,9 @@
+# Wait for 2 consecutive rounds in [2.00x, 4.00x], then bet once.
+# After betting, wait 5 completed rounds before looking for the next streak.
+wait rounds 2
+when last 2 atleast 2.00
+when last 2 atmost 4.00
+bet
+wait rounds 5
+skip
+loop

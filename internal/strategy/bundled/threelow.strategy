@@ -1,0 +1,6 @@
+# Wait for 3 consecutive rounds below 2.00x, bet once, then wait for a >= 2.00x reset.
+when last 3 below 2.00
+bet
+when newest atleast 2.00
+skip
+loop

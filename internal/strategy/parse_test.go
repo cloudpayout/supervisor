@@ -212,7 +212,7 @@ func TestActivityStateMultiConditionAndWait(t *testing.T) {
 		t.Fatalf("only smaller k broken: got %q want %q", got, StateCareful)
 	}
 
-	// Single-round last 1 below X.
+	// Single-round last 1 below X stays waiting while scanning (transitions directly to betting on match).
 	lastOne, err := Parse("wait rounds 2\nwhen last 1 below 2.00\nbet")
 	if err != nil {
 		t.Fatal(err)
@@ -220,8 +220,8 @@ func TestActivityStateMultiConditionAndWait(t *testing.T) {
 	if got := lastOne.ActivityState(Cursor{Rounds: 0}, nil); got != StateWaiting {
 		t.Fatalf("last 1 wait remaining 2: got %q want %q", got, StateWaiting)
 	}
-	if got := lastOne.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateCareful {
-		t.Fatalf("last 1 wait remaining 1: got %q want %q", got, StateCareful)
+	if got := lastOne.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateWaiting {
+		t.Fatalf("last 1 wait remaining 1: got %q want %q", got, StateWaiting)
 	}
 
 	// Wait + streak: careful only when remainingWait <= k-1.
@@ -255,7 +255,7 @@ func TestActivityStateMultiConditionAndWait(t *testing.T) {
 		t.Fatalf("wait-1 initial: got %q want %q", got, StateCareful)
 	}
 
-	// Single-round conditions and bare bet.
+	// Single-round conditions stay waiting while scanning; bare bet is careful.
 	single, err := Parse("wait rounds 2\nwhen newest below 2.00\nbet")
 	if err != nil {
 		t.Fatal(err)
@@ -263,8 +263,8 @@ func TestActivityStateMultiConditionAndWait(t *testing.T) {
 	if got := single.ActivityState(Cursor{Rounds: 0}, nil); got != StateWaiting {
 		t.Fatalf("single-round wait 2 remaining: got %q want %q", got, StateWaiting)
 	}
-	if got := single.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateCareful {
-		t.Fatalf("single-round wait 1 remaining: got %q want %q", got, StateCareful)
+	if got := single.ActivityState(Cursor{Rounds: 1}, []float64{3.0}); got != StateWaiting {
+		t.Fatalf("single-round wait 1 remaining: got %q want %q", got, StateWaiting)
 	}
 	bare, err := Parse("bet")
 	if err != nil {
@@ -334,5 +334,151 @@ func TestParseSkipValidation(t *testing.T) {
 	}
 	if !p.Ready([]float64{2.00}, 1) {
 		t.Fatal("2.00 should satisfy atleast 2.00")
+	}
+}
+
+func TestLastAndNewestAtmostOperators(t *testing.T) {
+	p, err := Parse("when last 2 above 2.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Ready([]float64{2.00, 2.50}, 2) || !p.Ready([]float64{2.01, 2.50}, 2) {
+		t.Fatal("last above failed")
+	}
+	atmost, err := Parse("when newest atmost 4.00\nbet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !atmost.Ready([]float64{4.00}, 1) || atmost.Ready([]float64{4.01}, 1) {
+		t.Fatal("newest atmost failed")
+	}
+	if _, err := Parse("when last 2 sideways 2.00\nbet"); err == nil {
+		t.Fatal("expected unknown last operator to fail")
+	}
+}
+
+func TestTwopurpleLifecycle(t *testing.T) {
+	prog, err := Load("twopurple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prog.Blocks) != 2 || prog.Blocks[0].Action != "bet" || prog.Blocks[1].Action != "skip" || !prog.Loop {
+		t.Fatalf("unexpected twopurple program: %+v", prog)
+	}
+	var cur Cursor
+	var scores []float64
+	step := func(v float64) (string, bool, ActivityState) {
+		scores = append(scores, v)
+		cur.Rounds++
+		action, fired := prog.FireAction(&cur, scores)
+		return action, fired, prog.ActivityState(cur, scores)
+	}
+
+	// Initial state is waiting.
+	if got := prog.ActivityState(cur, scores); got != StateWaiting {
+		t.Fatalf("initial state: got %q want %q", got, StateWaiting)
+	}
+
+	// Out-of-range rounds (< 2.00 and > 4.00) keep state waiting and do not fire.
+	for _, v := range []float64{1.99, 4.01} {
+		if _, fired, st := step(v); fired || st != StateWaiting {
+			t.Fatalf("out-of-range %.2f: fired=%v state=%q", v, fired, st)
+		}
+	}
+
+	// Single qualifying round enters careful, broken by > 4.00 returns to waiting.
+	if _, fired, st := step(2.00); fired || st != StateCareful {
+		t.Fatalf("first qualifying 2.00: fired=%v state=%q", fired, st)
+	}
+	if _, fired, st := step(4.01); fired || st != StateWaiting {
+		t.Fatalf("broken by 4.01: fired=%v state=%q", fired, st)
+	}
+
+	// Two consecutive rounds in [2.00, 4.00] (exact boundaries) fire bet and move to 5-round cooldown.
+	if _, fired, st := step(2.00); fired || st != StateCareful {
+		t.Fatalf("streak start 2.00: fired=%v state=%q", fired, st)
+	}
+	action, fired, _ := step(4.00)
+	if !fired || action != "bet" || cur.Block != 1 || cur.Rounds != 0 {
+		t.Fatalf("expected bet on [2.00, 4.00], got action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+
+	// First 4 cooldown rounds do not fire even if all are in [2.00, 4.00].
+	for i := 1; i <= 4; i++ {
+		if _, fired, st := step(3.00); fired || st != StateWaiting {
+			t.Fatalf("cooldown round %d: fired=%v state=%q", i, fired, st)
+		}
+	}
+
+	// 5th cooldown round fires skip, wraps to block 0, and stays waiting (must not treat round 5 as streak start).
+	action, fired, st := step(3.00)
+	if !fired || action != "skip" || cur.Block != 0 || cur.Rounds != 0 || st != StateWaiting {
+		t.Fatalf("cooldown round 5: action=%q fired=%v cur=%+v state=%q", action, fired, cur, st)
+	}
+
+	// 1st round after cooldown (2.50) must NOT combine with cooldown round 5 (3.00) to bet immediately.
+	if _, fired, st := step(2.50); fired || st != StateCareful {
+		t.Fatalf("post-cooldown round 1: fired=%v state=%q", fired, st)
+	}
+
+	// 2nd consecutive qualifying round after cooldown fires bet again.
+	action, fired, _ = step(3.50)
+	if !fired || action != "bet" || cur.Block != 1 {
+		t.Fatalf("post-cooldown round 2: action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+}
+
+func TestOnepurpleLifecycle(t *testing.T) {
+	prog, err := Load("onepurple")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prog.Blocks) != 2 || prog.Blocks[0].Action != "bet" || prog.Blocks[1].Action != "skip" || !prog.Loop {
+		t.Fatalf("unexpected onepurple program: %+v", prog)
+	}
+	var cur Cursor
+	var scores []float64
+	step := func(v float64) (string, bool, ActivityState) {
+		scores = append(scores, v)
+		cur.Rounds++
+		action, fired := prog.FireAction(&cur, scores)
+		return action, fired, prog.ActivityState(cur, scores)
+	}
+
+	// Initial state is waiting.
+	if got := prog.ActivityState(cur, scores); got != StateWaiting {
+		t.Fatalf("initial state: got %q want %q", got, StateWaiting)
+	}
+
+	// Out-of-range rounds (< 2.00 and > 3.00) stay waiting and do not fire.
+	for _, v := range []float64{1.99, 3.01} {
+		if _, fired, st := step(v); fired || st != StateWaiting {
+			t.Fatalf("out-of-range %.2f: fired=%v state=%q", v, fired, st)
+		}
+	}
+
+	// A single round in [2.00, 3.00] fires bet and enters 10-round cooldown.
+	action, fired, _ := step(2.00)
+	if !fired || action != "bet" || cur.Block != 1 || cur.Rounds != 0 {
+		t.Fatalf("expected bet on 2.00, got action=%q fired=%v cur=%+v", action, fired, cur)
+	}
+
+	// First 9 cooldown rounds stay waiting and do not fire even if in [2.00, 3.00].
+	for i := 1; i <= 9; i++ {
+		if _, fired, st := step(2.50); fired || st != StateWaiting {
+			t.Fatalf("cooldown round %d: fired=%v state=%q", i, fired, st)
+		}
+	}
+
+	// 10th cooldown round fires skip, loops back to block 0, and stays waiting.
+	action, fired, st := step(2.50)
+	if !fired || action != "skip" || cur.Block != 0 || cur.Rounds != 0 || st != StateWaiting {
+		t.Fatalf("cooldown round 10: action=%q fired=%v cur=%+v state=%q", action, fired, cur, st)
+	}
+
+	// Next qualifying round (exact upper bound 3.00) fires bet again.
+	action, fired, _ = step(3.00)
+	if !fired || action != "bet" || cur.Block != 1 {
+		t.Fatalf("post-cooldown bet on 3.00: action=%q fired=%v cur=%+v", action, fired, cur)
 	}
 }

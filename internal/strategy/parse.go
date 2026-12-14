@@ -112,16 +112,20 @@ func Parse(src string) (Program, error) {
 				return Program{}, fmt.Errorf("strategy:invalid")
 			}
 			cur.WaitRounds = n
-		case len(fields) == 5 && fields[0] == "when" && fields[1] == "last" && fields[3] == "below":
+		case len(fields) == 5 && fields[0] == "when" && fields[1] == "last":
 			k, err := strconv.Atoi(fields[2])
 			if err != nil || k < 1 || k > 20 {
+				return Program{}, fmt.Errorf("strategy:invalid")
+			}
+			kind, ok := lastKind(fields[3])
+			if !ok {
 				return Program{}, fmt.Errorf("strategy:invalid")
 			}
 			x, err := parseThreshold(fields[4])
 			if err != nil {
 				return Program{}, err
 			}
-			cur.Conds = append(cur.Conds, Cond{Kind: "last_below", K: k, X: x})
+			cur.Conds = append(cur.Conds, Cond{Kind: kind, K: k, X: x})
 		case len(fields) == 4 && fields[0] == "when" && fields[1] == "newest":
 			kind, ok := newestKind(fields[2])
 			if !ok {
@@ -155,6 +159,21 @@ func Parse(src string) (Program, error) {
 	return prog, nil
 }
 
+func lastKind(word string) (string, bool) {
+	switch word {
+	case "below":
+		return "last_below", true
+	case "above":
+		return "last_above", true
+	case "atleast":
+		return "last_atleast", true
+	case "atmost":
+		return "last_atmost", true
+	default:
+		return "", false
+	}
+}
+
 func newestKind(word string) (string, bool) {
 	switch word {
 	case "below":
@@ -163,6 +182,8 @@ func newestKind(word string) (string, bool) {
 		return "newest_above", true
 	case "atleast":
 		return "newest_atleast", true
+	case "atmost":
+		return "newest_atmost", true
 	case "equals":
 		return "newest_equals", true
 	default:
@@ -230,18 +251,18 @@ func (p Program) ActivityState(c Cursor, scores []float64) ActivityState {
 
 	var multiStreaks []Cond
 	for _, cond := range b.Conds {
-		if cond.Kind == "last_below" && cond.K >= 2 {
+		if cond.isLast() && cond.K >= 2 {
 			multiStreaks = append(multiStreaks, cond)
 		}
 	}
 	if len(multiStreaks) > 0 {
 		for _, cond := range multiStreaks {
-			if trailingBelow(scores, cond.X) < 1 || remainingWait > cond.K-1 {
+			if trailingMatches(scores, cond) < 1 || remainingWait > cond.K-1 {
 				continue
 			}
 			brokenLarger := false
 			for _, other := range b.Conds {
-				if other.Kind == "last_below" && other.K >= cond.K && trailingBelow(scores, other.X) == 0 {
+				if other.isLast() && other.K >= cond.K && trailingMatches(scores, other) == 0 {
 					brokenLarger = true
 					break
 				}
@@ -258,16 +279,37 @@ func (p Program) ActivityState(c Cursor, scores []float64) ActivityState {
 		}
 		return StateWaiting
 	}
-	if remainingWait <= 1 {
-		return StateCareful
-	}
 	return StateWaiting
 }
 
-func trailingBelow(scores []float64, threshold float64) int {
+func (c Cond) isLast() bool {
+	switch c.Kind {
+	case "last_below", "last_above", "last_atleast", "last_atmost":
+		return true
+	default:
+		return false
+	}
+}
+
+func (c Cond) matchValue(v float64) bool {
+	switch c.Kind {
+	case "last_below":
+		return v < c.X
+	case "last_above":
+		return v > c.X
+	case "last_atleast":
+		return v >= c.X
+	case "last_atmost":
+		return v <= c.X
+	default:
+		return false
+	}
+}
+
+func trailingMatches(scores []float64, cond Cond) int {
 	n := 0
 	for i := len(scores) - 1; i >= 0; i-- {
-		if scores[i] < threshold {
+		if cond.matchValue(scores[i]) {
 			n++
 		} else {
 			break
@@ -294,13 +336,13 @@ func (c Cond) match(scores []float64) bool {
 	}
 	newest := scores[len(scores)-1]
 	switch c.Kind {
-	case "last_below":
+	case "last_below", "last_above", "last_atleast", "last_atmost":
 		if c.K < 1 || len(scores) < c.K {
 			return false
 		}
 		tail := scores[len(scores)-c.K:]
 		for _, v := range tail {
-			if v >= c.X {
+			if !c.matchValue(v) {
 				return false
 			}
 		}
@@ -311,6 +353,8 @@ func (c Cond) match(scores []float64) bool {
 		return newest > c.X
 	case "newest_atleast":
 		return newest >= c.X
+	case "newest_atmost":
+		return newest <= c.X
 	case "newest_equals":
 		return math.Abs(newest-c.X) <= newestTol
 	default:

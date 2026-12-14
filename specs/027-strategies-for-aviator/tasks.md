@@ -212,3 +212,5 @@ Go module at repo root: `internal/strategy/`, `internal/session/`, `internal/wor
 - [X] T034 Support multiple `bet` statements in v1 DSL files with documented block semantics per `contracts/strategy-dsl.md` (contradicts)
 - [X] T035 Add stand-in integration coverage that strategy-backed runs behave the same with `demo: true` and `demo: false` per FR-014 and US1/AC4 (partial)
 - [X] T036 Add `when newest atleast <x>` and `skip` block action in `internal/strategy/parse.go` and `internal/worker/strategy.go`, and update `internal/strategy/bundled/fivelow.strategy` to wait for `when newest atleast 2.00` before looping after a bet
+- [X] T037 Add `when last <k> above|atleast|atmost <x>` and `when newest atmost <x>` support (including `ActivityState` multi-round streak tracking) in `internal/strategy/parse.go` and add bundled `internal/strategy/bundled/twopurple.strategy` (2 consecutive rounds in `[2.00x, 4.00x]` -> bet -> wait 5 rounds -> loop)
+- [X] T038 Add bundled `internal/strategy/bundled/onepurple.strategy` (1 round in `[2.00x, 3.00x]` -> bet -> wait 10 rounds -> loop) with lifecycle unit test

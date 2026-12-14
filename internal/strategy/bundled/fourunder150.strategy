@@ -1,0 +1,6 @@
+# Wait for 4 consecutive rounds below 1.50x, bet once, then wait for >= 2.00x before restarting.
+when last 4 below 1.50
+bet
+when newest atleast 2.00
+skip
+loop
