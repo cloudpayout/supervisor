@@ -21,6 +21,9 @@ import (
 //go:embed scripts/read-balance.js
 var readBalanceJS string
 
+//go:embed scripts/luckyjet-read-balance.js
+var readLuckyJetBalanceJS string
+
 const (
 	// BalanceSocketBudget is the server-side socket deadline for a single BALANCE request.
 	BalanceSocketBudget = 10 * time.Second
@@ -157,17 +160,87 @@ func encodeBalancePayload(bal string) ([]byte, error) {
 	return json.Marshal(balancePayload{Balance: bal})
 }
 
-func evalBalanceOnTarget(parent context.Context, id target.ID, urlStr string) string {
+func evalBalanceOnTargetWithScript(parent context.Context, id target.ID, urlStr, script string) string {
 	frameCtx, cancel := chromedp.NewContext(parent, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel())
 	defer cancel()
 	probe, probeCancel := context.WithTimeout(frameCtx, balanceEvalProbe)
 	defer probeCancel()
-	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](readBalanceJS))
+	raw, err := chromedp.Run(probe, chromedp.Evaluate[string](script))
 	if err != nil {
 		balanceDebug("target eval_err url=%s err=%v", urlStr, err)
 		return ""
 	}
 	return NormalizeBalance(raw)
+}
+
+func evalBalanceOnTarget(parent context.Context, id target.ID, urlStr string) string {
+	return evalBalanceOnTargetWithScript(parent, id, urlStr, readBalanceJS)
+}
+
+// ReadBalanceForGame dispatches balance extraction for the given crash game ("aviator" or "luckyjet").
+func ReadBalanceForGame(ctx context.Context, gameID string) ([]byte, error) {
+	if gameID == "luckyjet" {
+		return ReadLuckyJetBalance(ctx)
+	}
+	return ReadBalance(ctx)
+}
+
+// ReadLuckyJetBalance probes the single 1play.gamedev-tech.cc context (or loopback
+// stand-in frame) and returns UTF-8 JSON {"balance":"..."}.
+func ReadLuckyJetBalance(ctx context.Context) ([]byte, error) {
+	listCtx, listCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	infos, err := chromedp.Targets(listCtx)
+	listCancel()
+	if err != nil {
+		balanceDebug("luckyjet targets err=%v", err)
+	} else if info := pickFirstLuckyJetCDPTarget(infos); info != nil {
+		balanceDebug("luckyjet target pick=%s type=%s", info.URL, info.Type)
+		if bal := evalBalanceOnTargetWithScript(ctx, info.TargetID, info.URL, readLuckyJetBalanceJS); bal != "" {
+			return encodeBalancePayload(bal)
+		}
+	}
+
+	frameCtx, frameCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	frames, ferr := listPageFrames(frameCtx)
+	frameCancel()
+	if ferr != nil {
+		balanceDebug("luckyjet frame_tree err=%v", ferr)
+	} else if fr := pickPreferredLuckyJetFrame(frames); fr != nil {
+		balanceDebug("luckyjet frame_tree count=%d pick=%s", len(frames), fr.URL)
+		if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
+			if bal := evalBalanceOnTargetWithScript(ctx, id, fr.URL, readLuckyJetBalanceJS); bal != "" {
+				return encodeBalancePayload(bal)
+			}
+		}
+		probe, probeCancel := context.WithTimeout(ctx, balanceEvalProbe)
+		raw, evalErr := evaluateInIsolatedWorld(probe, fr.ID, readLuckyJetBalanceJS, isolatedWorldEval{
+			WorldName:    "supervisorBalance",
+			AwaitPromise: false,
+		})
+		probeCancel()
+		if evalErr != nil {
+			balanceDebug("luckyjet frame eval_err url=%s err=%v", fr.URL, evalErr)
+		} else if bal := NormalizeBalance(raw); bal != "" {
+			return encodeBalancePayload(bal)
+		}
+	}
+
+	locCtx, locCancel := context.WithTimeout(ctx, balanceTargetProbe)
+	rootURL, locErr := chromedp.Run(locCtx, chromedp.Location())
+	locCancel()
+	if locErr == nil && isLoopbackURL(rootURL) {
+		probe, probeCancel := context.WithTimeout(ctx, balanceEvalProbe)
+		raw, evalErr := chromedp.Run(probe, chromedp.Evaluate[string](readLuckyJetBalanceJS))
+		probeCancel()
+		if evalErr == nil {
+			if bal := NormalizeBalance(raw); bal != "" {
+				balanceDebug("luckyjet root loopback ok url=%s", rootURL)
+				return encodeBalancePayload(bal)
+			}
+		}
+	}
+
+	return nil, fmt.Errorf("balance unavailable")
 }
 
 // ReadBalance probes the aviaport.spribegaming.com context (or loopback stand-in frames)

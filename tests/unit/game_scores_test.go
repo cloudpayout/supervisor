@@ -88,6 +88,9 @@ func TestReadScoresResponse(t *testing.T) {
 	if _, err := worker.ReadScoresResponse(bytes.NewBufferString("ERR aviator not ready\n")); err == nil || !strings.Contains(err.Error(), "aviator not ready") {
 		t.Fatalf("err %v", err)
 	}
+	if _, err := worker.ReadScoresResponse(bytes.NewBufferString("ERR luckyjet not ready\n")); err == nil || !strings.Contains(err.Error(), "luckyjet not ready") {
+		t.Fatalf("err %v", err)
+	}
 	if _, err := worker.ReadScoresResponse(bytes.NewBufferString("OK 4\nnope")); err == nil {
 		t.Fatal("expected bad json")
 	}

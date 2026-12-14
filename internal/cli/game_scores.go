@@ -12,7 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/cloudpayout/supervisor/internal/casino"
 	"github.com/cloudpayout/supervisor/internal/registry"
 	"github.com/cloudpayout/supervisor/internal/worker"
 )
@@ -22,12 +21,12 @@ const gameScoresBudget = 15 * time.Second
 func newGameScoresCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "scores <instance-id>",
-		Short: "Print accumulated Aviator round history for a running instance",
-		Long: `Prints one Aviator round multiplier per line from the live session history recorded after the game loads for the current instance run.
+		Short: "Print accumulated crash-game round history for a running instance",
+		Long: `Prints one round multiplier per line from the live session history recorded after the game loads for the current instance run.
 
 Pre-existing historical multipliers displayed on initial game load are excluded. Output is cumulative for the current instance run, oldest to newest, including multipliers no longer shown in the on-screen history strip. The instance ID is required. The command does not read standard input.
 
-Only game aviator is supported. The instance must be running with Aviator ready (registry entry ready, not entering). Headed and headless instances are both supported with no extra display-mode flag. Stand-in and live origins use the same rules.`,
+Supported games: aviator and luckyjet. The instance must be running with the game ready (registry entry ready, not entering). Headed and headless instances are both supported with no extra display-mode flag. Stand-in and live origins use the same rules.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGameScores(args[0])
@@ -68,18 +67,12 @@ func runGameScores(rawID string) error {
 	if inst.State != registry.StateRunning {
 		return fmt.Errorf("instance not running: %s", id)
 	}
-	game := ""
-	if inst.Casino != "" {
-		found, lookupErr := casino.Lookup(inst.Casino)
-		if lookupErr == nil {
-			game = found.Game
-		}
-	}
-	if game != "aviator" {
-		return fmt.Errorf("game scores failed: %s: not aviator", id)
+	game := inst.ResolvedGame()
+	if game != "aviator" && game != "luckyjet" {
+		return fmt.Errorf("game scores failed: %s: not a supported crash game", id)
 	}
 	if inst.Entry != "ready" {
-		return fmt.Errorf("game scores failed: %s: aviator not ready", id)
+		return fmt.Errorf("game scores failed: %s: %s not ready", id, game)
 	}
 
 	layout, err := registry.Resolve()
@@ -88,8 +81,8 @@ func runGameScores(rawID string) error {
 	}
 	scores, err := fetchScores(ctx, layout.CaptureSocket(id))
 	if err != nil {
-		if strings.Contains(err.Error(), "aviator not ready") {
-			return fmt.Errorf("game scores failed: %s: aviator not ready", id)
+		if strings.Contains(err.Error(), "not ready") {
+			return fmt.Errorf("game scores failed: %s: %s not ready", id, game)
 		}
 		return fmt.Errorf("game scores failed: %s: %w", id, err)
 	}

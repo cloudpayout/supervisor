@@ -187,7 +187,7 @@ func executeReload(opts reloadOptions) error {
 			return fmt.Errorf("reload failed: %s: %w", id, serr)
 		}
 		secrets = snap.CookieSecrets()
-		if !snap.HasSession || snap.Casino != inst.Casino {
+		if !snap.HasSession || snap.Casino != inst.Casino || (inst.ResolvedGame() != "" && snap.Game != "" && snap.Game != inst.ResolvedGame()) {
 			if opts.Auto {
 				logAutoReloadError(logPath, secrets, "auto-reload failed before teardown: active session mismatch")
 			}
@@ -289,6 +289,7 @@ func executeReload(opts reloadOptions) error {
 			LogPath:                logPath,
 			Headless:               inst.Headless,
 			Casino:                 inst.Casino,
+			Game:                   inst.Game,
 			MemoryLimitBytes:       inst.MemoryLimitBytes,
 			MemoryThresholdPercent: inst.MemoryThresholdPercent,
 			Lightweight:            inst.Lightweight,

@@ -23,6 +23,17 @@ func TestCatalogOneWin(t *testing.T) {
 	if casino.PlayURL("es-MX") != "https://1win.com/es-MX/casino/play/v_spribe:aviator" {
 		t.Fatalf("locale play url %s", casino.PlayURL("es-MX"))
 	}
+	if !got.SupportsGame("aviator") || !got.SupportsGame("luckyjet") || got.SupportsGame("spaceman") {
+		t.Fatalf("onewin SupportsGame mismatch: %+v", got.AvailableGames())
+	}
+	ljDefault, err := casino.StartURLForGame("onewin", "luckyjet", "")
+	if err != nil || ljDefault != "https://1win.com/casino/play/v_1wingames:luckyjet" {
+		t.Fatalf("luckyjet default url %q err=%v", ljDefault, err)
+	}
+	ljLocale, err := casino.StartURLForGame("onewin", "luckyjet", "es-MX")
+	if err != nil || ljLocale != "https://1win.com/es-MX/casino/play/v_1wingames:luckyjet" {
+		t.Fatalf("luckyjet locale url %q err=%v", ljLocale, err)
+	}
 }
 
 func TestCatalogBrazino(t *testing.T) {

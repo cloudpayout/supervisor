@@ -31,7 +31,7 @@ func TestStartAviatorBetAmountRefusals(t *testing.T) {
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					file := writeSession(t, `{"casino":"`+casino+`","data":`+tc.data+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
+					file := writeSession(t, `{"casino":"`+casino+`","game":"aviator","data":`+tc.data+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
 					cmd := exec.Command(bin, "start", "--headless", file)
 					cmd.Env = env
 					var outBuf, errBuf bytes.Buffer
@@ -85,7 +85,8 @@ func TestOnewinAviatorBetAmountConfigured(t *testing.T) {
 				demoPart = `"demo":true,`
 			}
 			file := writeSession(t, `{
-				"casino":"onewin",`+demoPart+`"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":`+tc.betJSON+`},
+				"casino":"onewin",
+		"game":"aviator",`+demoPart+`"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":`+tc.betJSON+`},
 				"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 			}`)
 			id := startCasino(t, bin, env, file)
@@ -125,7 +126,8 @@ func TestBrazinoAviatorBetAmountSpanishComma(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"brazino","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},
+		"casino":"brazino",
+		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)

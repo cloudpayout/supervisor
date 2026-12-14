@@ -27,7 +27,7 @@ func newStartCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start [path]",
 		Short: "Start an isolated browser",
-		Long: "Starts one browser instance. Pass a session file path to open that casino's page. " +
+		Long: "Starts one browser instance. Pass a session file path to open that casino's page (session files must declare a registered \"game\", such as aviator or luckyjet). " +
 			"Omit the path to open a blank page. The default is a visible window. " +
 			"Pass --headless to run without a window with a 1280x720 layout using the project's chrome-headless-shell (CHROME_PATH is ignored for headless). " +
 			"Headless starts use the lightweight Chrome profile by default (015 baseline plus phase-4 GPU/compositor tuning). " +
@@ -91,13 +91,14 @@ func parseMemoryFlags(memoryLimit string, threshold int, thresholdSet bool) (uin
 }
 
 func runStart(headless, noLightweight bool, memoryLimitBytes uint64, thresholdPct int, sessionPath string) error {
-	var casinoID string
+	var casinoID, gameID string
 	if sessionPath != "" {
-		id, _, _, err := session.Parse(sessionPath, time.Now())
+		id, _, prefs, err := session.Parse(sessionPath, time.Now())
 		if err != nil {
 			return err
 		}
 		casinoID = id
+		gameID = prefs.Game
 	}
 	if headless {
 		if os.Getenv("CHROME_PATH") != "" {
@@ -143,6 +144,9 @@ func runStart(headless, noLightweight bool, memoryLimitBytes uint64, thresholdPc
 		}
 		if casinoID != "" {
 			inst.Casino = casinoID
+		}
+		if gameID != "" {
+			inst.Game = gameID
 		}
 		lw := !noLightweight
 		inst.Lightweight = &lw

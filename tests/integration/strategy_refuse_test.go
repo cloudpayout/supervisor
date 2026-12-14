@@ -10,7 +10,7 @@ import (
 func TestStartOnewinRejectsMissingStrategy(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35,"bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`)
+	file := writeSession(t, `{"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`)
 	cmd := exec.Command(bin, "start", "--headless", file)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
@@ -29,8 +29,8 @@ func TestStartOnewinRejectsUnknownStrategy(t *testing.T) {
 	bin := supervisorBin(t)
 	env, _ := isolatedEnv(t)
 	for _, body := range []string{
-		`{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"missing","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
-		`{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"Nope","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"strategy":"missing","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"strategy":"Nope","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
 	} {
 		file := writeSession(t, body)
 		cmd := exec.Command(bin, "start", "--headless", file)

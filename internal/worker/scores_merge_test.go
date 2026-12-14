@@ -357,3 +357,34 @@ func TestMergeVisibleRepeatedFrozenStaleDoesNotPoison(t *testing.T) {
 		t.Fatalf("repeated frozen stale grew session: %v", b.session)
 	}
 }
+
+func TestLuckyJetFiltersPlaceholdersAndDeduplicates(t *testing.T) {
+	b := NewScoresBinding("luckyjet")
+	if _, err := b.SnapshotJSON(); err == nil || !strings.Contains(err.Error(), "luckyjet not ready") {
+		t.Fatalf("expected luckyjet not ready, got %v", err)
+	}
+	b.BeginSessionRecording()
+	// Initial pre-load strip with an in-flight "?" placeholder.
+	b.mergeVisibleIntoSession([]string{"?", "1.50x", "2.10x"})
+	if len(b.session) != 0 {
+		t.Fatalf("pre-load history leaked: %v", b.session)
+	}
+	// Another "?" appears without a completed round -> ignored.
+	b.mergeVisibleIntoSession([]string{"?", "1.50x", "2.10x"})
+	if len(b.session) != 0 {
+		t.Fatalf("placeholder grew session: %v", b.session)
+	}
+	// New live round completed (prepended on left) + same snapshot pushed again (deduplicated).
+	b.mergeVisibleIntoSession([]string{"?", "1.15x", "1.50x", "2.10x"})
+	b.mergeVisibleIntoSession([]string{"?", "1.15x", "1.50x", "2.10x"})
+	b.mergeVisibleIntoSession([]string{"1.25x", "1.15x", "1.50x", "2.10x"})
+	if !slicesEqual(b.session, []string{"1.15x", "1.25x"}) {
+		t.Fatalf("expected [1.15x 1.25x], got %v", b.session)
+	}
+	if !strings.Contains(readScoresJS, `if (!scores) return "";`) {
+		t.Fatalf("readScoresJS missing valid JS guard: %s", readScoresJS)
+	}
+	if !strings.Contains(readLuckyJetScoresJS, `if (!scores) return "";`) {
+		t.Fatalf("readLuckyJetScoresJS missing valid JS guard: %s", readLuckyJetScoresJS)
+	}
+}

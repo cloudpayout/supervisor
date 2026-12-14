@@ -10,7 +10,7 @@ import (
 
 func TestFormatCasinosCurrentCatalog(t *testing.T) {
 	got := cli.FormatCasinos(casino.List())
-	want := "brazino\n - aviator\nonewin\n - aviator\n"
+	want := "brazino\n - aviator\nonewin\n - aviator\n - luckyjet\n"
 	if got != want {
 		t.Fatalf("want %q, got %q", want, got)
 	}

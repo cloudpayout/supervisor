@@ -19,13 +19,24 @@ type strategyRunnerDeps struct {
 	onState      func(strategy.ActivityState)
 }
 
-// RunStrategy evaluates a bundled program against the scores cache until ctx ends.
+// RunStrategy evaluates a bundled program against the Aviator scores cache until ctx ends.
 // A failed bet or pane drift cancels stop, which tears the instance down.
 func RunStrategy(ctx context.Context, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+	RunStrategyForGame(ctx, "aviator", prog, multiplier, betAmount, scores, stop, notice, onState)
+}
+
+// RunStrategyForGame evaluates a bundled program for the given crash game ("aviator" or "luckyjet").
+func RunStrategyForGame(ctx context.Context, gameID string, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+	verify := VerifyBetPane
+	placeBet := PlaceBet
+	if gameID == "luckyjet" {
+		verify = VerifyLuckyJetBetPane
+		placeBet = PlaceLuckyJetBet
+	}
 	runStrategyWithDeps(ctx, prog, multiplier, betAmount, scores, stop, notice, strategyRunnerDeps{
 		pollInterval: strategyPoll,
-		verify:       VerifyBetPane,
-		placeBet:     PlaceBet,
+		verify:       verify,
+		placeBet:     placeBet,
 		onState:      onState,
 	})
 }
@@ -38,6 +49,7 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier,
 	}
 	var cur strategy.Cursor
 	var lastLen int
+	var lastBetRoundLen int
 	lastState := prog.ActivityState(cur, nil)
 	emitState := func(next strategy.ActivityState) {
 		if next == lastState {
@@ -101,11 +113,16 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier,
 			emitState(prog.ActivityState(cur, values))
 			continue
 		}
+		if lastLen <= lastBetRoundLen {
+			emitState(prog.ActivityState(cur, values))
+			continue
+		}
 		if err := deps.placeBet(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "strategy bet err %v\n", err)
 			stop()
 			return
 		}
+		lastBetRoundLen = lastLen
 		emitState(strategy.StateBetting)
 		if notice != nil {
 			notice("strategy bet placed")

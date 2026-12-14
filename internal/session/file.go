@@ -16,11 +16,13 @@ import (
 	"github.com/cloudpayout/supervisor/internal/strategy"
 )
 
-// PlayPreferences are Aviator entry choices from a session file.
+// PlayPreferences are crash-game entry choices from a session file.
+// Game is the mandatory registered game identifier (032).
 // Currency empty means the first modal option. Demo false means real play.
-// AutoCashout is the required data.auto_cashout multiplier for aviator casinos (024).
-// BetAmount is the required data.bet_amount stake for aviator casinos (031).
+// AutoCashout is the required data.auto_cashout multiplier for crash games (024/032).
+// BetAmount is the required data.bet_amount stake for crash games (031/032).
 type PlayPreferences struct {
+	Game        string
 	Currency    string
 	Demo        bool
 	Locale      string
@@ -71,6 +73,7 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	dec.DisallowUnknownFields()
 	var doc struct {
 		Casino   string            `json:"casino"`
+		Game     json.RawMessage   `json:"game"`
 		Cookies  []json.RawMessage `json:"cookies"`
 		Currency json.RawMessage   `json:"currency"`
 		Demo     json.RawMessage   `json:"demo"`
@@ -90,11 +93,16 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, err
 	}
+	gameID, err := parseSessionGame(found, doc.Game)
+	if err != nil {
+		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
+	}
 	prefs, err := preferences(found, doc.Currency, doc.Demo, doc.Locale)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
-	auto, strat, betAmount, err := sessionData(found, doc.Data)
+	prefs.Game = gameID
+	auto, strat, betAmount, err := sessionData(gameID, doc.Data)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
@@ -172,10 +180,31 @@ func preferences(found casino.Casino, rawCurrency, rawDemo, rawLocale json.RawMe
 	return prefs, nil
 }
 
-// sessionData enforces data.auto_cashout (024), data.strategy (027), and data.bet_amount (031) for aviator casinos.
-func sessionData(found casino.Casino, raw json.RawMessage) (float64, string, float64, error) {
+func parseSessionGame(found casino.Casino, raw json.RawMessage) (string, error) {
+	nonNull, trimmed := rawFieldNonNull(raw)
+	if !nonNull {
+		return "", fmt.Errorf("game is required")
+	}
+	var gameID string
+	if err := json.Unmarshal(trimmed, &gameID); err != nil {
+		return "", fmt.Errorf("game must be a string")
+	}
+	if gameID == "" {
+		return "", fmt.Errorf("game is required")
+	}
+	if !casino.IsValidGameID(gameID) {
+		return "", fmt.Errorf("game %q must be lowercase ASCII letters", gameID)
+	}
+	if !found.SupportsGame(gameID) {
+		return "", fmt.Errorf("game %q is not supported for %s", gameID, found.ID)
+	}
+	return gameID, nil
+}
+
+// sessionData enforces data.auto_cashout (024), data.strategy (027), and data.bet_amount (031) for crash games.
+func sessionData(gameID string, raw json.RawMessage) (float64, string, float64, error) {
 	present, trimmed := rawFieldNonNull(raw)
-	if found.Game != "aviator" {
+	if gameID != "aviator" && gameID != "luckyjet" {
 		if present {
 			return 0, "", 0, fmt.Errorf("data is not supported")
 		}

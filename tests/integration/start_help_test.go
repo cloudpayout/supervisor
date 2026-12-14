@@ -10,7 +10,7 @@ import (
 func TestStartHelp(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	file := writeSession(t, `{"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`)
+	file := writeSession(t, `{"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`)
 
 	for _, args := range [][]string{
 		{"start", "--help"},
@@ -28,7 +28,7 @@ func TestStartHelp(t *testing.T) {
 		if !strings.Contains(text, "path") || !strings.Contains(text, "blank") || !strings.Contains(text, "--headless") {
 			t.Fatalf("help missing expected text: %s", text)
 		}
-		for _, need := range []string{"--no-lightweight", "--memory-limit", "--threshold", "MiB", "automatic", "careful", "betting", "60-second"} {
+		for _, need := range []string{"--no-lightweight", "--memory-limit", "--threshold", "MiB", "automatic", "careful", "betting", "60-second", "aviator", "luckyjet"} {
 			if !strings.Contains(text, need) {
 				t.Fatalf("help missing %s: %s", need, text)
 			}

@@ -89,7 +89,7 @@ func TestGameScoresNotAviator(t *testing.T) {
 	waitRunning(t, regPath, id)
 
 	stdout, stderr, err := runGameScores(bin, env, id)
-	if exitCode(err) != 1 || stdout != "" || !strings.Contains(stderr, "not aviator") {
+	if exitCode(err) != 1 || stdout != "" || !strings.Contains(stderr, "not a supported crash game") {
 		t.Fatalf("exit %v stdout %q stderr %q", err, stdout, stderr)
 	}
 }
@@ -106,7 +106,8 @@ func TestGameScoresEntering(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"casino":"onewin",
+		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	cmd := exec.Command(bin, "start", file, "--headless")

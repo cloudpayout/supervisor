@@ -125,16 +125,19 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 	var cookies []session.Cookie
 	var prefs session.PlayPreferences
 	var activeSnap session.Snapshot
+	gameID := inst.ResolvedGame()
 	if opts.SessionStdin {
-		page, cookies, prefs, err = openTargetFromSnapshot(inst.Casino, stdinSnap)
+		page, cookies, prefs, err = openTargetFromSnapshot(inst.Casino, gameID, stdinSnap)
 		activeSnap = stdinSnap
 	} else {
-		page, cookies, prefs, err = openTarget(inst.Casino, opts.SessionFile)
+		page, cookies, prefs, err = openTarget(inst.Casino, gameID, opts.SessionFile)
 		if err == nil {
 			if opts.SessionFile != "" {
+				gameID = prefs.Game
 				activeSnap = session.Snapshot{
 					HasSession:   true,
 					Casino:       inst.Casino,
+					Game:         gameID,
 					Cookies:      cookies,
 					Prefs:        prefs,
 					PageOverride: os.Getenv("SUPERVISOR_PAGE_URL"),
@@ -146,7 +149,7 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 		sink.Error(err.Error())
 		return err
 	}
-	scores := &ScoresBinding{}
+	scores := NewScoresBinding(gameID)
 	if err := RegisterScoresBinding(taskCtx, scores); err != nil {
 		sink.Error(err.Error())
 		return err
@@ -180,7 +183,7 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 	}
 	socketPath := layout.CaptureSocket(id)
 
-	hasAviator := activeSnap.HasSession && casinoHasAviator(inst.Casino)
+	hasAviator := activeSnap.HasSession && casinoHasCrashGame(inst.Casino, gameID)
 
 	// The row becomes running before the socket exists, so a starting instance
 	// has no listener (FR-010). The CLI retries the dial inside its 15-second budget.
@@ -238,12 +241,15 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 			},
 			Balance: func(context.Context) ([]byte, error) {
 				if !balanceReady.Load() {
+					if gameID == "luckyjet" {
+						return nil, fmt.Errorf("luckyjet not ready")
+					}
 					return nil, fmt.Errorf("aviator not ready")
 				}
 				// Child of taskCtx: this timeout does not close the browser (028 FR-010).
 				balCtx, cancel := context.WithTimeout(taskCtx, 8*time.Second)
 				defer cancel()
-				return ReadBalance(balCtx)
+				return ReadBalanceForGame(balCtx, gameID)
 			},
 			HTMLSave: func(context.Context) ([]byte, error) {
 				// Child of taskCtx: this timeout does not close the browser (022 FR-007, FR-012).
@@ -291,10 +297,16 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 	}
 
 	if hasAviator {
-		if err := EnterAviatorForCasino(taskCtx, inst.Casino, prefs); err != nil {
-			sink.Error(err.Error())
+		var enterErr error
+		if gameID == "luckyjet" {
+			enterErr = EnterLuckyJet(taskCtx, prefs)
+		} else {
+			enterErr = EnterAviatorForCasino(taskCtx, inst.Casino, prefs)
+		}
+		if enterErr != nil {
+			sink.Error(enterErr.Error())
 			stopCapture(listenCancel, captureDone, socketPath)
-			return err
+			return enterErr
 		}
 		if prefs.Demo {
 			if err := InstallDemoModeDismiss(taskCtx); err != nil {
@@ -315,17 +327,28 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 		}
 		defer BindBetAmountDebug(nil)
 		configCtx, configCancel := context.WithTimeout(taskCtx, autocashoutBudget)
-		if err := SetAutoCashout(configCtx, prefs.AutoCashout); err != nil {
-			configCancel()
-			sink.Error(err.Error())
-			stopCapture(listenCancel, captureDone, socketPath)
-			return err
+		var cfgErr error
+		if gameID == "luckyjet" {
+			cfgErr = SetLuckyJetAutoCashout(configCtx, prefs.AutoCashout)
+		} else {
+			cfgErr = SetAutoCashout(configCtx, prefs.AutoCashout)
 		}
-		if err := SetBetAmount(configCtx, prefs.BetAmount); err != nil {
+		if cfgErr != nil {
 			configCancel()
-			sink.Error(err.Error())
+			sink.Error(cfgErr.Error())
 			stopCapture(listenCancel, captureDone, socketPath)
-			return err
+			return cfgErr
+		}
+		if gameID == "luckyjet" {
+			cfgErr = SetLuckyJetBetAmount(configCtx, prefs.BetAmount)
+		} else {
+			cfgErr = SetBetAmount(configCtx, prefs.BetAmount)
+		}
+		if cfgErr != nil {
+			configCancel()
+			sink.Error(cfgErr.Error())
+			stopCapture(listenCancel, captureDone, socketPath)
+			return cfgErr
 		}
 		configCancel()
 		prog, err := strategy.Load(prefs.Strategy)
@@ -356,7 +379,7 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 		balanceReady.Store(true)
 		sink.Notice("entry ready")
 		go func() {
-			if err := InstallAviatorScoresObserver(taskCtx, scores); err != nil {
+			if err := InstallScoresObserverForGame(taskCtx, scores); err != nil {
 				sink.Notice("scores observer: " + err.Error())
 			}
 			scores.pollScores(taskCtx)
@@ -378,7 +401,7 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 				}
 			}
 		}
-		go RunStrategy(taskCtx, prog, prefs.AutoCashout, prefs.BetAmount, scores, taskCancel, sink.Notice, onState)
+		go RunStrategyForGame(taskCtx, gameID, prog, prefs.AutoCashout, prefs.BetAmount, scores, taskCancel, sink.Notice, onState)
 		startMemMonitor()
 	} else {
 		startMemMonitor()
@@ -389,12 +412,16 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 	return nil
 }
 
-func casinoHasAviator(casinoID string) bool {
-	if casinoID == "" {
+func casinoHasCrashGame(casinoID, gameID string) bool {
+	if casinoID == "" || gameID == "" {
 		return false
 	}
 	found, err := casino.Lookup(casinoID)
-	return err == nil && found.Game == "aviator"
+	return err == nil && found.SupportsGame(gameID) && (gameID == "aviator" || gameID == "luckyjet")
+}
+
+func casinoHasAviator(casinoID string) bool {
+	return casinoHasCrashGame(casinoID, "aviator")
 }
 
 func cookieSecrets(sessionFile string) []string {
@@ -414,7 +441,7 @@ func cookieSecrets(sessionFile string) []string {
 	return out
 }
 
-func openTargetFromSnapshot(casinoID string, snap session.Snapshot) (string, []session.Cookie, session.PlayPreferences, error) {
+func openTargetFromSnapshot(casinoID, gameID string, snap session.Snapshot) (string, []session.Cookie, session.PlayPreferences, error) {
 	if !snap.HasSession {
 		return "about:blank", nil, session.PlayPreferences{}, nil
 	}
@@ -424,7 +451,17 @@ func openTargetFromSnapshot(casinoID string, snap session.Snapshot) (string, []s
 	if snap.Casino != casinoID {
 		return "", nil, session.PlayPreferences{}, fmt.Errorf("session snapshot casino %q does not match instance %q", snap.Casino, casinoID)
 	}
-	page, err := casino.StartURL(casinoID, snap.Prefs.Locale)
+	snapGame := snap.Game
+	if snapGame == "" {
+		snapGame = snap.Prefs.Game
+	}
+	if gameID != "" && snapGame != gameID {
+		return "", nil, session.PlayPreferences{}, fmt.Errorf("session snapshot game %q does not match instance %q", snapGame, gameID)
+	}
+	if snapGame == "" {
+		return "", nil, session.PlayPreferences{}, fmt.Errorf("session snapshot requires a game")
+	}
+	page, err := casino.StartURLForGame(casinoID, snapGame, snap.Prefs.Locale)
 	if err != nil {
 		return "", nil, session.PlayPreferences{}, err
 	}
@@ -438,7 +475,7 @@ func openTargetFromSnapshot(casinoID string, snap session.Snapshot) (string, []s
 	return page, snap.Cookies, snap.Prefs, nil
 }
 
-func openTarget(casinoID, sessionFile string) (string, []session.Cookie, session.PlayPreferences, error) {
+func openTarget(casinoID, gameID, sessionFile string) (string, []session.Cookie, session.PlayPreferences, error) {
 	if sessionFile == "" {
 		return "about:blank", nil, session.PlayPreferences{}, nil
 	}
@@ -453,7 +490,10 @@ func openTarget(casinoID, sessionFile string) (string, []session.Cookie, session
 	if fileCasino != casinoID {
 		return "", nil, session.PlayPreferences{}, fmt.Errorf("session file casino %q does not match instance %q", fileCasino, casinoID)
 	}
-	page, err := casino.StartURL(casinoID, prefs.Locale)
+	if gameID != "" && prefs.Game != gameID {
+		return "", nil, session.PlayPreferences{}, fmt.Errorf("session file game %q does not match instance %q", prefs.Game, gameID)
+	}
+	page, err := casino.StartURLForGame(casinoID, prefs.Game, prefs.Locale)
 	if err != nil {
 		return "", nil, session.PlayPreferences{}, err
 	}

@@ -25,7 +25,8 @@ func TestSessionInfoBalanceAviaportStandIn(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
+		"casino":"onewin",
+		"game":"aviator","data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"bal-secret","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -119,7 +120,8 @@ func TestSessionInfoBalanceDemoAndEnteringSlow(t *testing.T) {
 	demoEnv, demoReg := isolatedEnv(t)
 	demoEnv = append(demoEnv, "SUPERVISOR_PAGE_URL="+demoPage.url)
 	demoFile := writeSession(t, `{
-		"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
+		"casino":"onewin",
+		"game":"aviator","demo":true,"data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"demo-secret","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	demoID := startCasino(t, bin, demoEnv, demoFile)
@@ -143,7 +145,8 @@ func TestSessionInfoBalanceDemoAndEnteringSlow(t *testing.T) {
 	enterEnv, enterReg := isolatedEnv(t)
 	enterEnv = append(enterEnv, "SUPERVISOR_PAGE_URL="+enterPage.url)
 	enterFile := writeSession(t, `{
-		"casino":"onewin","data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
+		"casino":"onewin",
+		"game":"aviator","data":{"auto_cashout":2.0,"strategy":"threelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"enter-secret","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	enterID := startCasino(t, bin, enterEnv, enterFile)

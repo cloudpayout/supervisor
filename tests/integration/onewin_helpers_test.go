@@ -44,6 +44,8 @@ type standIn struct {
 	balance           string
 	currency          string
 	aviaportFrame     bool
+	luckyJet          bool
+	luckyJetChecked   bool
 	breakPane         bool
 	breakBetAmount    bool
 	noBet             bool
@@ -174,6 +176,11 @@ func (s *standIn) serve(w http.ResponseWriter, r *http.Request) {
 	delayMS := int(s.delayHistory / time.Millisecond)
 	pillMS := int(s.delayPills / time.Millisecond)
 	s.mu.Unlock()
+	if r.URL.Query().Get("frame") == "luckyjet" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, luckyJetFrameHTML(bal, cur, history, delayMS, pillMS, paneCfg, s.luckyJetChecked))
+		return
+	}
 	if r.URL.Query().Get("frame") == "aviaport" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><html><body>
@@ -264,6 +271,10 @@ setInterval(async () => {
 	if aviaportFrame {
 		aviaportStr = "true"
 	}
+	luckyJetStr := "false"
+	if s.luckyJet {
+		luckyJetStr = "true"
+	}
 	if s.directLaunch {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprintf(w, `<!doctype html><html><head><style>html,body{margin:0;width:100%%;height:100%%;background:%s}</style></head><body>
@@ -285,6 +296,8 @@ function reveal() {
   if (configErr) {
     src.searchParams.set('frame', 'configerr');
     src.searchParams.set('marker', 'spribelaunch.com/aviator');
+  } else if (luckyJetMode) {
+    src.searchParams.set('frame', 'luckyjet');
   } else if (aviaportFrame) {
     src.searchParams.set('frame', 'aviaport');
   } else if (liveShell) {
@@ -340,6 +353,7 @@ const delay = %d;
 const liveShell = %s;
 const configErr = %s;
 const aviaportFrame = %s;
+const luckyJetMode = %s;
 const demoModalDelay = %d;
 const repeatDemoModal = %s;
 let demoModalShows = 0;
@@ -356,6 +370,8 @@ function reveal() {
   if (configErr) {
     src.searchParams.set('frame', 'configerr');
     src.searchParams.set('marker', 'spribelaunch.com/aviator');
+  } else if (luckyJetMode) {
+    src.searchParams.set('frame', 'luckyjet');
   } else if (aviaportFrame) {
     src.searchParams.set('frame', 'aviaport');
   } else if (liveShell) {
@@ -380,7 +396,7 @@ document.querySelector('[data-testid="game-demo-mode-modal-stay-in-demo-button"]
   }
 };
 </script>
-</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, aviaportStr, demoModalDelay, repeatDemo)
+</body></html>`, color, body, currencyDelay, block, delay, liveShell, configErr, aviaportStr, luckyJetStr, demoModalDelay, repeatDemo)
 }
 
 func (s *standIn) hitsCopy() []standInHit {
@@ -733,4 +749,182 @@ func advanceStandInRounds(t *testing.T, page *standIn, n int) {
 	for i := 0; i < n; i++ {
 		page.appendHistory(fmt.Sprintf("1.%02dx", i+1))
 	}
+}
+
+func splitBalanceParts(bal string) (string, string) {
+	parts := strings.SplitN(strings.TrimSpace(bal), ".", 2)
+	if len(parts) == 2 {
+		return parts[0], parts[1]
+	}
+	if parts[0] != "" {
+		return parts[0], "00"
+	}
+	return "0", "00"
+}
+
+func luckyJetFrameHTML(bal, cur string, history []string, delayMS, pillMS int, cfg standInBetPaneConfig, initialChecked bool) string {
+	betDefault := cfg.betDefault
+	if betDefault == "" {
+		betDefault = "1"
+	}
+	checkedAttr := ""
+	if initialChecked {
+		checkedAttr = " checked"
+	}
+	rejectJS := "false"
+	if cfg.rejectAutoCashout {
+		rejectJS = "true"
+	}
+	rejectBetJS := "false"
+	if cfg.rejectBetAmount {
+		rejectBetJS = "true"
+	}
+	commaJS := "false"
+	if cfg.betCommaDecimal {
+		commaJS = "true"
+	}
+	balBlock := ""
+	if bal != "" || cur != "" {
+		intPart, decPart := splitBalanceParts(bal)
+		curSpan := ""
+		if cur != "" {
+			curSpan = fmt.Sprintf(`<span id="lj-bal-cur">%s</span>`, html.EscapeString(cur))
+		}
+		balBlock = fmt.Sprintf(`<div class="lj-header"><span data-balance><span id="lj-bal-int">%s</span><span>.</span><span id="lj-bal-dec">%s</span>%s</span></div>
+<script>
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-balance');
+    const d = await r.json();
+    const raw = String(d.balance || '').trim();
+    const intEl = document.getElementById('lj-bal-int');
+    const decEl = document.getElementById('lj-bal-dec');
+    const curEl = document.getElementById('lj-bal-cur');
+    if (!raw) {
+      if (intEl) intEl.textContent = '';
+      if (decEl) decEl.textContent = '';
+    } else {
+      const parts = raw.split('.');
+      if (intEl) intEl.textContent = parts[0] || '0';
+      if (decEl) decEl.textContent = parts[1] || '00';
+    }
+    if (curEl) curEl.textContent = d.currency || '';
+  } catch (e) {}
+}, 150);
+</script>`, html.EscapeString(intPart), html.EscapeString(decPart), curSpan)
+	}
+
+	var b strings.Builder
+	b.WriteString("<!doctype html><html><body>")
+	b.WriteString(balBlock)
+	b.WriteString(`<div data-history-strip id="lj-history">`)
+	if delayMS <= 0 && pillMS <= 0 {
+		for _, s := range history {
+			b.WriteString(`<div>`)
+			b.WriteString(html.EscapeString(s))
+			b.WriteString(`</div>`)
+		}
+	}
+	b.WriteString(`</div>`)
+	fmt.Fprintf(&b, `
+<div data-slot-id="0" style="width:240px;height:120px">
+  <label data-bet-toggle="autoCashOut"><input id="lj-ac-check" type="checkbox"%s></label>
+  <div data-bet-auto-cash-out><input id="lj-ac-in" type="text" value=""></div>
+  <div data-bet-amount-controller><div data-bet-amount><input id="lj-bet-in" type="text" value="%s"></div></div>
+  <button data-bet-button id="lj-bet-btn" type="button">BET</button>
+</div>
+<div data-slot-id="1" style="width:240px;height:120px">
+  <label data-bet-toggle="autoCashOut"><input id="lj-ac-check-2" type="checkbox"></label>
+  <div data-bet-auto-cash-out><input id="lj-ac-in-2" type="text" value=""></div>
+  <div data-bet-amount-controller><div data-bet-amount><input id="lj-bet-in-2" type="text" value="1"></div></div>
+  <button data-bet-button id="lj-bet-btn-2" type="button">BET</button>
+</div>
+<script>
+const ljHistoryEl = document.getElementById('lj-history');
+const ljInitial = %s;
+let ljLastJSON = JSON.stringify(ljHistoryEl.children.length ? ljInitial : []);
+function ljRenderHistory(list) {
+  const nextJSON = JSON.stringify(list);
+  if (nextJSON === ljLastJSON) return;
+  ljLastJSON = nextJSON;
+  ljHistoryEl.innerHTML = '';
+  for (const s of list) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    ljHistoryEl.appendChild(d);
+  }
+}
+if (%d > 0) {
+  setTimeout(() => ljRenderHistory(ljInitial), %d);
+}
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-history');
+    const list = await r.json();
+    if (Array.isArray(list) && list.length > 0) ljRenderHistory(list);
+  } catch (e) {}
+}, 150);
+
+const ljRejectAC = %s;
+const ljRejectBet = %s;
+const ljMinBet = %v;
+const ljMaxBet = %v;
+const ljComma = %s;
+const ljAcCheck = document.getElementById('lj-ac-check');
+const ljAcIn = document.getElementById('lj-ac-in');
+const ljBetIn = document.getElementById('lj-bet-in');
+const ljBetBtn = document.getElementById('lj-bet-btn');
+function ljPing(kind, value) {
+  fetch('/supervisor-event?kind=' + encodeURIComponent(kind) + '&value=' + encodeURIComponent(value || ''));
+}
+function ljReportPane() {
+  const sw = ljAcCheck.checked ? 'on' : 'off';
+  ljPing('autocashout-pane', 'automatic=1;switch=' + sw + ';multiplier=' + (ljAcIn.value || ''));
+}
+ljAcCheck.addEventListener('change', ljReportPane);
+ljAcIn.addEventListener('change', () => {
+  if (ljRejectAC) { ljAcIn.value = '1.01'; }
+  ljReportPane();
+});
+ljBetIn.addEventListener('change', () => {
+  if (ljRejectBet) {
+    ljBetIn.value = '1.00';
+  } else {
+    const parsed = parseFloat(String(ljBetIn.value || '').replace(',', '.'));
+    if (Number.isFinite(parsed)) {
+      if (ljMinBet > 0 && parsed < ljMinBet) {
+        ljBetIn.value = ljMinBet.toFixed(2);
+      } else if (ljMaxBet > 0 && parsed > ljMaxBet) {
+        ljBetIn.value = ljMaxBet.toFixed(2);
+      } else if (ljComma) {
+        ljBetIn.value = parsed.toFixed(2).replace('.', ',');
+      }
+    }
+  }
+  ljPing('bet-amount', ljBetIn.value || '');
+});
+ljBetBtn.addEventListener('click', () => {
+  ljPing('bet', '1');
+});
+for (const [el, ev] of [
+  [document.getElementById('lj-ac-check-2'), 'change'],
+  [document.getElementById('lj-ac-in-2'), 'input'],
+  [document.getElementById('lj-bet-in-2'), 'input'],
+  [document.getElementById('lj-bet-btn-2'), 'click'],
+]) {
+  if (el) el.addEventListener(ev, () => ljPing('slot1-touched', '1'));
+}
+setInterval(async () => {
+  try {
+    const r = await fetch('/supervisor-pane-state');
+    const st = (await r.text()).trim();
+    if (st === 'break') {
+      ljAcCheck.checked = false;
+    } else if (st === 'break-bet') {
+      ljBetIn.value = '999.00';
+    }
+  } catch (e) {}
+}, 300);
+</script></body></html>`, checkedAttr, html.EscapeString(betDefault), historyJSON(history), delayMS+pillMS, delayMS+pillMS, rejectJS, rejectBetJS, cfg.minBet, cfg.maxBet, commaJS)
+	return b.String()
 }

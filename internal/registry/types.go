@@ -1,6 +1,10 @@
 package registry
 
-import "time"
+import (
+	"time"
+
+	"github.com/cloudpayout/supervisor/internal/casino"
+)
 
 const (
 	SchemaVersion   = 1
@@ -35,7 +39,10 @@ type Instance struct {
 	// Casino is the registered identifier, such as onewin. A blank start omits it.
 	// It is not a cookie, a session path, or a page address (FR-005, FR-006).
 	Casino string `json:"casino,omitempty"`
-	// Entry is entering or ready while onewin Aviator entry is in progress or done.
+	// Game is the registered lowercase game identifier (e.g. aviator, luckyjet).
+	// A blank start omits it.
+	Game string `json:"game,omitempty"`
+	// Entry is entering or ready while crash-game entry is in progress or done.
 	// A blank start omits it. Failure removes the row instead of storing a reason.
 	Entry string `json:"entry,omitempty"`
 	// Strategy is the bundled rule name for a strategy-backed onewin run (025).
@@ -49,6 +56,22 @@ type Instance struct {
 	// Lightweight is nil on legacy rows (worker treats as enabled). 013 start writes true or false.
 	// Pointer so false is persisted (bool omitempty would drop false).
 	Lightweight *bool `json:"lightweight,omitempty"`
+}
+
+// ResolvedGame returns inst.Game when set, or falls back to the casino's legacy
+// single-game identifier for pre-032 registry rows.
+func (inst Instance) ResolvedGame() string {
+	if inst.Game != "" {
+		return inst.Game
+	}
+	if inst.Casino == "" {
+		return ""
+	}
+	found, err := casino.Lookup(inst.Casino)
+	if err != nil {
+		return ""
+	}
+	return found.Game
 }
 
 // StartingSince returns ReloadedAt when the instance was reloaded, otherwise CreatedAt.
