@@ -254,7 +254,7 @@ func evalAutoCashoutFrameTree(
 	}
 	debugFn("frame_tree count=%d pick=%s", len(frames), fr.URL)
 	sawGame = true
-	if id, ok := matchTargetForFrameURL(infos, fr.URL); ok {
+	if id, ok := matchTargetForFrameURL(gameTargetInfos(infos), fr.URL); ok {
 		if f, s, st := evalAutoCashoutOnTarget(ctx, expr, id, fr.URL, consume); f {
 			return f, s, st, sawGame
 		}
@@ -267,6 +267,16 @@ func evalAutoCashoutFrameTree(
 	probeCancel()
 	f, s, st := consume("frame", fr.URL, raw, evalErr)
 	return f, s, st, sawGame
+}
+
+func gameTargetInfos(infos []*target.Info) []*target.Info {
+	out := make([]*target.Info, 0, len(infos))
+	for _, info := range infos {
+		if info != nil && autocashoutGameFrameURL(info.URL) {
+			out = append(out, info)
+		}
+	}
+	return out
 }
 
 func autocashoutTargetCtx(parent context.Context, id target.ID) (context.Context, context.CancelFunc) {

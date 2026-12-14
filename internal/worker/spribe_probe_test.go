@@ -96,6 +96,25 @@ func TestMatchTargetForFrameURL(t *testing.T) {
 	}
 }
 
+func TestGameTargetInfosExcludesOuterStandInPage(t *testing.T) {
+	infos := []*target.Info{
+		{TargetID: "outer", URL: "http://127.0.0.1:35275/"},
+		{TargetID: "aviaport", URL: "https://aviaport.spribegaming.com/aviator"},
+		{TargetID: "next", URL: "https://aviator-next.spribegaming114.click/"},
+		nil,
+	}
+	filtered := gameTargetInfos(infos)
+	if len(filtered) != 1 || filtered[0].TargetID != "next" {
+		t.Fatalf("unexpected filtered game targets: %+v", filtered)
+	}
+	if _, ok := matchTargetForFrameURL(filtered, "http://127.0.0.1:35275/?frame=1&marker=spribelaunch.com%2Faviator"); ok {
+		t.Fatal("outer stand-in root page must not match child game frame")
+	}
+	if id, ok := matchTargetForFrameURL(filtered, "https://aviator-next.spribegaming114.click/?currency=USD"); !ok || id != "next" {
+		t.Fatalf("expected aviator-next match, got id=%q ok=%v", id, ok)
+	}
+}
+
 func TestAviatorNextCDPTargetURL(t *testing.T) {
 	cases := []struct {
 		url  string

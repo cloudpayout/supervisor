@@ -22,6 +22,43 @@ import (
 	"github.com/cloudpayout/supervisor/internal/registry"
 )
 
+func waitForAutoReloadRunning(t *testing.T, regPath, id string, within time.Duration) registry.Instance {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	var lastDoc registry.Document
+	for time.Now().Before(deadline) {
+		doc := readDoc(t, regPath)
+		lastDoc = doc
+		for _, inst := range doc.Instances {
+			if inst.ID == id && inst.State == registry.StateRunning && inst.OwnerPID > 0 && inst.BrowserPID > 0 {
+				return inst
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	logPath := filepath.Join(filepath.Dir(regPath), "logs", id+".log")
+	logRaw, _ := os.ReadFile(logPath)
+	t.Fatalf("instance %s did not reach running within %s; instances=%+v; log=%s", id, within, lastDoc.Instances, string(logRaw))
+	return registry.Instance{}
+}
+
+func waitForAutoReloadEntryReady(t *testing.T, regPath, id string, within time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		doc := readDoc(t, regPath)
+		for _, inst := range doc.Instances {
+			if inst.ID == id && inst.Entry == "ready" {
+				return
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	logPath := filepath.Join(filepath.Dir(regPath), "logs", id+".log")
+	logRaw, _ := os.ReadFile(logPath)
+	t.Fatalf("instance %s did not reach entry=ready within %s; log=%s", id, within, string(logRaw))
+}
+
 func waitForOwnerChange(t *testing.T, regPath, id string, prevOwnerPID int, within time.Duration) registry.Instance {
 	t.Helper()
 	deadline := time.Now().Add(within)
@@ -38,7 +75,7 @@ func waitForOwnerChange(t *testing.T, regPath, id string, prevOwnerPID int, with
 	return registry.Instance{}
 }
 
-func TestAutoReloadHeadlessBlankCooldownRetryAndSiblingIsolation(t *testing.T) {
+func TestAutoReloadBlankCooldown(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
@@ -50,7 +87,7 @@ func TestAutoReloadHeadlessBlankCooldownRetryAndSiblingIsolation(t *testing.T) {
 	}
 	sibID := strings.TrimSpace(string(sibOut))
 	t.Cleanup(func() { _ = execCommand(bin, env, "stop", sibID).Run() })
-	sibBefore := waitForRunningInstance(t, regPath, sibID, 25*time.Second)
+	sibBefore := waitForAutoReloadRunning(t, regPath, sibID, 25*time.Second)
 
 	// Start a limited instance with a short test poll/cooldown to verify both hold-off and retry.
 	envAuto := append(append([]string(nil), env...),
@@ -64,7 +101,7 @@ func TestAutoReloadHeadlessBlankCooldownRetryAndSiblingIsolation(t *testing.T) {
 	id := strings.TrimSpace(string(out))
 	t.Cleanup(func() { _ = execCommand(bin, env, "stop", id).Run() })
 
-	first := waitForRunningInstance(t, regPath, id, 25*time.Second)
+	first := waitForAutoReloadRunning(t, regPath, id, 25*time.Second)
 	second := waitForOwnerChange(t, regPath, id, first.OwnerPID, 25*time.Second)
 	if second.LastAutoReloadAt == nil || second.ReloadedAt == nil {
 		t.Fatalf("expected LastAutoReloadAt and ReloadedAt set after auto-reload: %+v", second)
@@ -114,21 +151,18 @@ func TestAutoReloadHeadlessBlankCooldownRetryAndSiblingIsolation(t *testing.T) {
 	}
 }
 
-func TestAutoReloadSessionPreservationMemoryResetAndWatch(t *testing.T) {
+func TestAutoReloadSessionAndWatch(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
 
 	secret := "auto-reload-secret-xyz987654"
 	page := newStandIn(t, "sid", secret)
-	page.directLaunch = true
-	page.currency = "USD"
-	page.balance = "250.00 USD"
 	page.setHistory([]string{"1.50x", "2.10x"})
 
 	sessPath := filepath.Join(t.TempDir(), "session.json")
 	if err := os.WriteFile(sessPath, []byte(fmt.Sprintf(
-		`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow"},"cookies":[{"name":"sid","value":%q,"domain":"127.0.0.1","path":"/"}]}`,
+		`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":%q,"domain":"127.0.0.1","path":"/"}]}`,
 		secret,
 	)), 0o600); err != nil {
 		t.Fatal(err)
@@ -193,7 +227,7 @@ func TestAutoReloadSessionPreservationMemoryResetAndWatch(t *testing.T) {
 	t.Cleanup(func() { _ = execCommand(bin, env, "stop", id).Run() })
 
 	before := waitForRunningInstance(t, regPath, id, 30*time.Second)
-	waitForEntryReady(t, regPath, id, 30*time.Second)
+	waitForAutoReloadEntryReady(t, regPath, id, 30*time.Second)
 
 	// Delete the original session file on disk before automatic reload triggers.
 	if err := os.Remove(sessPath); err != nil {
@@ -220,7 +254,7 @@ func TestAutoReloadSessionPreservationMemoryResetAndWatch(t *testing.T) {
 
 	// Wait for unattended automatic reload to replace the instance.
 	after := waitForOwnerChange(t, regPath, id, before.OwnerPID, 45*time.Second)
-	waitForEntryReady(t, regPath, id, 30*time.Second)
+	waitForAutoReloadEntryReady(t, regPath, id, 30*time.Second)
 
 	// Attached watch must exit cleanly within 5s of reload.
 	select {
@@ -267,26 +301,23 @@ func TestAutoReloadSessionPreservationMemoryResetAndWatch(t *testing.T) {
 	})
 }
 
-func TestAutoReloadCarefulDeferralAndPostWaitingTrigger(t *testing.T) {
+func TestAutoReloadCarefulDefer(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
 
 	page := newStandIn(t, "sid", "tok")
-	page.directLaunch = true
-	page.currency = "USD"
-	// Initial history puts fivelow into careful (1 low round < 2.00) immediately at entry=ready.
-	page.setHistory([]string{"3.00x", "1.20x"})
+	page.setHistory([]string{"3.00x"})
 
 	sessPath := filepath.Join(t.TempDir(), "strat.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	envStart := append(append([]string(nil), env...),
 		"SUPERVISOR_PAGE_URL="+page.url,
 		"SUPERVISOR_MEMORY_POLL_INTERVAL=500ms",
-		"SUPERVISOR_AUTO_RELOAD_COOLDOWN=60s",
+		"SUPERVISOR_AUTO_RELOAD_COOLDOWN=6s",
 	)
 	out, err := execCommand(bin, envStart, "start", "--headless", "--memory-limit", "1M", "--threshold", "50", sessPath).Output()
 	if err != nil {
@@ -295,14 +326,19 @@ func TestAutoReloadCarefulDeferralAndPostWaitingTrigger(t *testing.T) {
 	id := strings.TrimSpace(string(out))
 	t.Cleanup(func() { _ = execCommand(bin, env, "stop", id).Run() })
 
-	before := waitForRunningInstance(t, regPath, id, 30*time.Second)
-	waitForEntryReady(t, regPath, id, 30*time.Second)
+	// Wait for initial auto-reload so the replacement instance enters its 6s cooldown window.
+	first := waitForAutoReloadRunning(t, regPath, id, 30*time.Second)
+	second := waitForOwnerChange(t, regPath, id, first.OwnerPID, 30*time.Second)
+	waitForAutoReloadEntryReady(t, regPath, id, 30*time.Second)
+
+	// Push 1 low round during cooldown so strategy enters careful before cooldown expires.
+	page.appendHistory("1.20x")
 	waitForActivityState(t, regPath, id, "careful", 15*time.Second)
 
-	// Confirm deferral holds across multiple monitor ticks and status shows reload pending.
-	time.Sleep(2 * time.Second)
-	still := waitForRunningInstance(t, regPath, id, 5*time.Second)
-	if still.OwnerPID != before.OwnerPID {
+	// Wait past the 6s cooldown window; auto-reload MUST still defer while in careful state.
+	time.Sleep(7 * time.Second)
+	still := waitForAutoReloadRunning(t, regPath, id, 5*time.Second)
+	if still.OwnerPID != second.OwnerPID {
 		t.Fatalf("auto-reload must defer while in careful state")
 	}
 	statusOut := runStatusOnce(t, bin, env)
@@ -320,32 +356,29 @@ func TestAutoReloadCarefulDeferralAndPostWaitingTrigger(t *testing.T) {
 
 	// Break the streak with a high multiplier so strategy returns to waiting -> reload must fire promptly.
 	page.appendHistory("5.00x")
-	after := waitForOwnerChange(t, regPath, id, before.OwnerPID, 20*time.Second)
-	if after.OwnerPID == before.OwnerPID {
+	after := waitForOwnerChange(t, regPath, id, second.OwnerPID, 20*time.Second)
+	if after.OwnerPID == second.OwnerPID {
 		t.Fatal("expected automatic reload after returning to waiting")
 	}
 }
 
-func TestAutoReloadBettingDeferralAndConcurrentStopLive(t *testing.T) {
+func TestAutoReloadBettingDefer(t *testing.T) {
 	requireHeadlessShell(t)
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
 
 	page := newStandIn(t, "sid", "tok")
-	page.directLaunch = true
-	page.currency = "USD"
-	// 5 low rounds on fivelow fire a bet immediately at entry=ready -> state=betting.
-	page.setHistory([]string{"3.00x", "1.10x", "1.20x", "1.30x", "1.40x", "1.50x"})
+	page.setHistory([]string{"3.00x"})
 
 	sessPath := filepath.Join(t.TempDir(), "betting.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	envStart := append(append([]string(nil), env...),
 		"SUPERVISOR_PAGE_URL="+page.url,
 		"SUPERVISOR_MEMORY_POLL_INTERVAL=500ms",
-		"SUPERVISOR_AUTO_RELOAD_COOLDOWN=60s",
+		"SUPERVISOR_AUTO_RELOAD_COOLDOWN=6s",
 	)
 	out, err := execCommand(bin, envStart, "start", "--headless", "--memory-limit", "1M", "--threshold", "50", sessPath).Output()
 	if err != nil {
@@ -354,13 +387,22 @@ func TestAutoReloadBettingDeferralAndConcurrentStopLive(t *testing.T) {
 	id := strings.TrimSpace(string(out))
 	t.Cleanup(func() { _ = execCommand(bin, env, "stop", id).Run() })
 
-	before := waitForRunningInstance(t, regPath, id, 30*time.Second)
-	waitForEntryReady(t, regPath, id, 30*time.Second)
+	// Wait for initial auto-reload so the replacement instance enters its 6s cooldown window.
+	first := waitForAutoReloadRunning(t, regPath, id, 30*time.Second)
+	second := waitForOwnerChange(t, regPath, id, first.OwnerPID, 30*time.Second)
+	waitForAutoReloadEntryReady(t, regPath, id, 30*time.Second)
+
+	// Push 5 low rounds on fivelow during cooldown to fire a bet and enter betting state.
+	for _, s := range []string{"1.10x", "1.20x", "1.30x", "1.40x", "1.50x"} {
+		page.appendHistory(s)
+		time.Sleep(150 * time.Millisecond)
+	}
 	waitForActivityState(t, regPath, id, "betting", 20*time.Second)
 
-	time.Sleep(2 * time.Second)
-	still := waitForRunningInstance(t, regPath, id, 5*time.Second)
-	if still.OwnerPID != before.OwnerPID {
+	// Wait past the 6s cooldown window; auto-reload MUST still defer while in betting state.
+	time.Sleep(7 * time.Second)
+	still := waitForAutoReloadRunning(t, regPath, id, 5*time.Second)
+	if still.OwnerPID != second.OwnerPID {
 		t.Fatal("auto-reload must defer while in betting state")
 	}
 	statusOut := runStatusOnce(t, bin, env)
@@ -368,9 +410,9 @@ func TestAutoReloadBettingDeferralAndConcurrentStopLive(t *testing.T) {
 		t.Fatalf("expected reload pending NOTE while betting:\n%s", statusOut)
 	}
 
-	// Transition back to waiting -> automatic reload triggers; concurrently invoke `stop` to verify clean termination without resurrection.
+	// Transition back to waiting -> automatic reload triggers; then invoke `stop` and verify clean termination without resurrection.
 	page.appendHistory("5.00x")
-	_ = waitForOwnerChange(t, regPath, id, before.OwnerPID, 20*time.Second)
+	_ = waitForOwnerChange(t, regPath, id, second.OwnerPID, 20*time.Second)
 	if sout, serr := execCommand(bin, env, "stop", id).CombinedOutput(); serr != nil {
 		t.Fatalf("concurrent stop failed: %v %s", serr, sout)
 	}
