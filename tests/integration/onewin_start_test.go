@@ -22,7 +22,7 @@ func TestOneWinStartExtras(t *testing.T) {
 	env3 = append(env3, "SUPERVISOR_PAGE_URL="+both.url)
 	two := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[
 			{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"},
 			{"name":"other","value":"second","domain":"127.0.0.1","path":"/"}

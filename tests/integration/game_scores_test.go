@@ -18,7 +18,7 @@ func TestGameScoresHeadlessSeeded(t *testing.T) {
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -60,7 +60,7 @@ func TestGameScoresDemoSession(t *testing.T) {
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"demo":true,
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
@@ -97,7 +97,7 @@ func TestGameScoresSecondInvocation(t *testing.T) {
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)

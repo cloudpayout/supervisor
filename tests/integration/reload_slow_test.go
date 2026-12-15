@@ -146,7 +146,7 @@ func TestReloadSessionAfterDeletingFileAndMultiInstanceIsolation(t *testing.T) {
 	sessPath := filepath.Join(t.TempDir(), "session.json")
 	sessBody, _ := json.Marshal(map[string]any{
 		"casino": "onewin",
-		"game":"aviator",
+		"game":"aviator","disable_betting":false,
 		"demo":   true,
 		"data": map[string]any{
 			"auto_cashout": 2.0,
@@ -293,7 +293,7 @@ func TestReloadMemoryResetAfterInflation(t *testing.T) {
 	page.setHistory([]string{"1.50x"})
 
 	sessPath := filepath.Join(t.TempDir(), "mem.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -441,7 +441,7 @@ func TestReloadCarefulRefusalAndForceOverrideLive(t *testing.T) {
 	page.setHistory([]string{"3.00x"})
 
 	sessPath := filepath.Join(t.TempDir(), "strat.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	envStart := append(append([]string(nil), env...), "SUPERVISOR_PAGE_URL="+page.url)

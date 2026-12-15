@@ -30,6 +30,7 @@ func TestSessionFileRules(t *testing.T) {
 	casinoID, got, prefsFull, err := session.Parse(write("full.json", `{
 		"casino": "onewin",
 		"game": "aviator",
+		"disable_betting": false,
 		"data": {"auto_cashout": 2.35, "strategy": "fivelow", "bet_amount": 5},
 		"cookies": [{
 			"name": "session-id",
@@ -56,11 +57,61 @@ func TestSessionFileRules(t *testing.T) {
 	if got[0].Expires == nil || !got[0].Expires.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("expires %+v", got[0].Expires)
 	}
-	if prefsFull.Game != "aviator" || prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "fivelow" || prefsFull.BetAmount != 5 {
+	if prefsFull.Game != "aviator" || prefsFull.DisableBetting || prefsFull.AutoCashout != 2.35 || prefsFull.Strategy != "fivelow" || prefsFull.BetAmount != 5 {
 		t.Fatalf("prefs %+v", prefsFull)
 	}
 
-	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","game":"aviator","data":{"auto_cashout":1.21,"strategy":"fivelow","bet_amount":10.5},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
+	// Valid disable_betting: true across onewin (aviator, luckyjet, demo) and brazino (aviator).
+	for _, tc := range []struct {
+		name   string
+		body   string
+		casino string
+		game   string
+		demo   bool
+	}{
+		{"onewin_aviator_true", `{"casino":"onewin","game":"aviator","disable_betting":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`, "onewin", "aviator", false},
+		{"onewin_aviator_demo_true", `{"casino":"onewin","game":"aviator","disable_betting":true,"demo":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`, "onewin", "aviator", true},
+		{"onewin_luckyjet_true", `{"casino":"onewin","game":"luckyjet","disable_betting":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`, "onewin", "luckyjet", false},
+		{"brazino_aviator_true", `{"casino":"brazino","game":"aviator","disable_betting":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`, "brazino", "aviator", false},
+	} {
+		cid, _, p, err := session.Parse(write(tc.name+".json", tc.body), now)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if cid != tc.casino || p.Game != tc.game || !p.DisableBetting || p.Demo != tc.demo {
+			t.Fatalf("%s: got casino=%q prefs=%+v", tc.name, cid, p)
+		}
+	}
+
+	// Mandatory disable_betting parse failures (missing, null, non-boolean) with zero secret leakage.
+	for _, tc := range []struct {
+		name    string
+		body    string
+		wantErr string
+	}{
+		{"onewin_missing_disable_betting", `{"casino":"onewin","game":"aviator","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting is required"},
+		{"brazino_missing_disable_betting", `{"casino":"brazino","game":"aviator","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting is required"},
+		{"null_disable_betting", `{"casino":"onewin","game":"aviator","disable_betting":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting is required"},
+		{"string_true_disable_betting", `{"casino":"onewin","game":"aviator","disable_betting":"true","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+		{"string_false_disable_betting", `{"casino":"onewin","game":"aviator","disable_betting":"false","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+		{"int_zero_disable_betting", `{"casino":"onewin","game":"aviator","disable_betting":0,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+		{"int_one_disable_betting", `{"casino":"onewin","game":"aviator","disable_betting":1,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+		{"array_disable_betting", `{"casino":"brazino","game":"aviator","disable_betting":[],"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+		{"object_disable_betting", `{"casino":"brazino","game":"aviator","disable_betting":{},"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "disable_betting must be a boolean"},
+	} {
+		_, _, _, err := session.Parse(write(tc.name+".json", tc.body), now)
+		if err == nil {
+			t.Fatalf("%s unexpectedly accepted", tc.name)
+		}
+		if !strings.Contains(err.Error(), tc.wantErr) {
+			t.Fatalf("%s: got %v, want %q", tc.name, err, tc.wantErr)
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("%s leaked secret: %v", tc.name, err)
+		}
+	}
+
+	_, aged, _, err := session.Parse(write("age.json", `{"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":1.21,"strategy":"fivelow","bet_amount":10.5},"cookies":[{"name":"a","value":"b","maxAge":90}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +120,12 @@ func TestSessionFileRules(t *testing.T) {
 		t.Fatalf("maxAge expiry %+v", aged[0].Expires)
 	}
 
-	_, two, twoPrefs, err := session.Parse(write("two.json", `{"casino":"onewin","game":"aviator","data":{"auto_cashout":10.25,"strategy":"fivelow","bet_amount":25.75},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
+	_, two, twoPrefs, err := session.Parse(write("two.json", `{"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":10.25,"strategy":"fivelow","bet_amount":25.75},"cookies":[{"name":"a","value":"b"},{"name":"c","value":"d"}]}`), now)
 	if err != nil || len(two) != 2 || twoPrefs.BetAmount != 25.75 {
 		t.Fatalf("%v %+v %+v", err, two, twoPrefs)
 	}
 
-	brazinoID, _, brazinoPrefs, err := session.Parse(write("brazino.json", `{"casino":"brazino","game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},"cookies":[{"name":"a","value":"b"}]}`), now)
+	brazinoID, _, brazinoPrefs, err := session.Parse(write("brazino.json", `{"casino":"brazino","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,13 +180,13 @@ func TestSessionFileRules(t *testing.T) {
 		{"brazino zero bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":0},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 		{"brazino negative bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":-1.5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 		{"brazino string bet_amount", `{"casino":"brazino","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":"12.50"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"brazino demo true", `{"casino":"brazino","game":"aviator","demo":true,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino demo false", `{"casino":"brazino","game":"aviator","demo":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino demo null", `{"casino":"brazino","game":"aviator","demo":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino locale", `{"casino":"brazino","game":"aviator","locale":"es-MX","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino locale null", `{"casino":"brazino","game":"aviator","locale":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino currency", `{"casino":"brazino","game":"aviator","currency":"MXN","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
-		{"brazino currency null", `{"casino":"brazino","game":"aviator","currency":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo true", `{"casino":"brazino","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo false", `{"casino":"brazino","game":"aviator","disable_betting":false,"demo":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino demo null", `{"casino":"brazino","game":"aviator","disable_betting":false,"demo":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale", `{"casino":"brazino","game":"aviator","disable_betting":false,"locale":"es-MX","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino locale null", `{"casino":"brazino","game":"aviator","disable_betting":false,"locale":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency", `{"casino":"brazino","game":"aviator","disable_betting":false,"currency":"MXN","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
+		{"brazino currency null", `{"casino":"brazino","game":"aviator","disable_betting":false,"currency":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"b"}]}`},
 	} {
 		_, _, _, err := session.Parse(write(tc.name+".json", tc.body), now)
 		if err == nil {
@@ -154,6 +205,7 @@ func TestSessionFileRules(t *testing.T) {
 	_, _, prefs, err := session.Parse(write("prefs.json", `{
 		"casino":"onewin",
 		"game":"aviator",
+		"disable_betting":false,
 		"currency":"MXN",
 		"demo":true,
 		"locale":"es-MX",
@@ -166,7 +218,7 @@ func TestSessionFileRules(t *testing.T) {
 	if prefs.Game != "aviator" || prefs.Currency != "MXN" || !prefs.Demo || prefs.Locale != "es-MX" || prefs.AutoCashout != 1.21 || prefs.Strategy != "fivelow" || prefs.BetAmount != 5 {
 		t.Fatalf("%+v", prefs)
 	}
-	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","game":"aviator","data":{"auto_cashout":0,"strategy":"fivelow","bet_amount":2},"cookies":[{"name":"a","value":"b"}]}`), now)
+	_, _, defaults, err := session.Parse(write("defaults.json", `{"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":0,"strategy":"fivelow","bet_amount":2},"cookies":[{"name":"a","value":"b"}]}`), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +230,7 @@ func TestSessionFileRules(t *testing.T) {
 	ljID, _, ljPrefs, err := session.Parse(write("luckyjet.json", `{
 		"casino":"onewin",
 		"game":"luckyjet",
+		"disable_betting":false,
 		"locale":"es-MX",
 		"currency":"MXN",
 		"demo":true,
@@ -202,11 +255,11 @@ func TestSessionFileRules(t *testing.T) {
 		{"hyphen game", `{"casino":"onewin","game":"lucky-jet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 		{"underscore game", `{"casino":"onewin","game":"lucky_jet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 		{"digit game", `{"casino":"onewin","game":"luckyjet1","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"brazino luckyjet", `{"casino":"brazino","game":"luckyjet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"onewin unknown game", `{"casino":"onewin","game":"spaceman","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"luckyjet missing data", `{"casino":"onewin","game":"luckyjet","cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"luckyjet missing bet_amount", `{"casino":"onewin","game":"luckyjet","data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
-		{"luckyjet extra data key", `{"casino":"onewin","game":"luckyjet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"brazino luckyjet", `{"casino":"brazino","game":"luckyjet","disable_betting":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"onewin unknown game", `{"casino":"onewin","game":"spaceman","disable_betting":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"luckyjet missing data", `{"casino":"onewin","game":"luckyjet","disable_betting":false,"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"luckyjet missing bet_amount", `{"casino":"onewin","game":"luckyjet","disable_betting":false,"data":{"auto_cashout":2,"strategy":"fivelow"},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
+		{"luckyjet extra data key", `{"casino":"onewin","game":"luckyjet","disable_betting":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"` + secret + `"}]}`},
 	} {
 		if _, _, _, err := session.Parse(write(tc.name+".json", tc.body), now); err == nil {
 			t.Fatalf("%s unexpectedly accepted", tc.name)
@@ -227,13 +280,14 @@ func TestSessionSnapshotRoundTripAndValidation(t *testing.T) {
 			{Name: "auth", Value: secret, Domain: "127.0.0.1", Path: "/", Expires: &exp, Secure: true, HTTPOnly: true, SameSite: "Lax"},
 		},
 		Prefs: session.PlayPreferences{
-			Game:        "aviator",
-			Currency:    "USD",
-			Demo:        true,
-			Locale:      "en",
-			AutoCashout: 2.15,
-			Strategy:    "fivelow",
-			BetAmount:   5,
+			Game:           "aviator",
+			DisableBetting: true,
+			Currency:       "USD",
+			Demo:           true,
+			Locale:         "en",
+			AutoCashout:    2.15,
+			Strategy:       "fivelow",
+			BetAmount:      5,
 		},
 		PageOverride: "http://127.0.0.1:9999/",
 	}
@@ -249,8 +303,45 @@ func TestSessionSnapshotRoundTripAndValidation(t *testing.T) {
 	if !got.HasSession || got.Casino != "onewin" || len(got.Cookies) != 1 || got.Cookies[0].Value != secret {
 		t.Fatalf("unexpected decoded snapshot: %+v", got)
 	}
-	if got.Prefs.Strategy != "fivelow" || got.Prefs.AutoCashout != 2.15 || got.PageOverride != "http://127.0.0.1:9999/" {
+	if !got.Prefs.DisableBetting || got.Prefs.Strategy != "fivelow" || got.Prefs.AutoCashout != 2.15 || got.PageOverride != "http://127.0.0.1:9999/" {
 		t.Fatalf("unexpected prefs/override: %+v", got)
+	}
+	for _, tc := range []struct {
+		casino         string
+		game           string
+		disableBetting bool
+	}{
+		{"onewin", "aviator", false},
+		{"onewin", "aviator", true},
+		{"onewin", "luckyjet", false},
+		{"onewin", "luckyjet", true},
+		{"brazino", "aviator", false},
+		{"brazino", "aviator", true},
+	} {
+		s := session.Snapshot{
+			HasSession: true,
+			Casino:     tc.casino,
+			Game:       tc.game,
+			Cookies:    []session.Cookie{{Name: "auth", Value: secret, Domain: "127.0.0.1", Path: "/"}},
+			Prefs: session.PlayPreferences{
+				Game:           tc.game,
+				DisableBetting: tc.disableBetting,
+				AutoCashout:    2.0,
+				Strategy:       "fivelow",
+				BetAmount:      5,
+			},
+		}
+		b, err := session.EncodeSnapshot(s)
+		if err != nil {
+			t.Fatalf("%s/%s disable=%v encode: %v", tc.casino, tc.game, tc.disableBetting, err)
+		}
+		dec, err := session.DecodeSnapshot(b)
+		if err != nil {
+			t.Fatalf("%s/%s disable=%v decode: %v", tc.casino, tc.game, tc.disableBetting, err)
+		}
+		if dec.Prefs.DisableBetting != tc.disableBetting || dec.Casino != tc.casino || dec.Game != tc.game {
+			t.Fatalf("%s/%s disable=%v mismatch: %+v", tc.casino, tc.game, tc.disableBetting, dec)
+		}
 	}
 	secrets := got.CookieSecrets()
 	if len(secrets) != 1 || secrets[0] != secret {

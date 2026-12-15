@@ -33,7 +33,7 @@ func TestStrategyActivityStates(t *testing.T) {
 			}
 			file := writeSession(t, `{
 				"casino":"onewin",
-		"game":"aviator",`+demoField+`"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,`+demoField+`"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 				"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 			}`)
 			id := startCasino(t, bin, env, file)
@@ -86,12 +86,12 @@ func TestStrategyActivityStatesConcurrentIsolation(t *testing.T) {
 
 	fileA := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"secret-a","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	fileB := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"secret-b","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 

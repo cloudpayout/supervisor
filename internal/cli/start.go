@@ -27,7 +27,7 @@ func newStartCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start [path]",
 		Short: "Start an isolated browser",
-		Long: "Starts one browser instance. Pass a session file path to open that casino's page (session files must declare a registered \"game\", such as aviator or luckyjet). " +
+		Long: "Starts one browser instance. Pass a session file path to open that casino's page (session files must declare a registered \"game\", such as aviator or luckyjet, and a mandatory boolean \"disable_betting\" where true ignores strategy bet directives and false executes them normally). " +
 			"Omit the path to open a blank page. The default is a visible window. " +
 			"Pass --headless to run without a window with a 1280x720 layout using the project's chrome-headless-shell (CHROME_PATH is ignored for headless). " +
 			"Headless starts use the lightweight Chrome profile by default (015 baseline plus phase-4 GPU/compositor tuning). " +

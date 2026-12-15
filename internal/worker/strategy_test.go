@@ -940,3 +940,232 @@ func TestRunStrategySingleClickPerCompletedRound(t *testing.T) {
 		t.Fatalf("expected betting state transition, got %v", states)
 	}
 }
+
+func TestRunStrategyDisableBetting(t *testing.T) {
+	t.Run("single_block_transitions_and_ignores_bet_error", func(t *testing.T) {
+		prog, err := strategy.Load("fivelow")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := &ScoresBinding{}
+		b.BeginSessionRecording()
+
+		var mu sync.Mutex
+		var transitions []strategy.ActivityState
+		var notices []string
+		var bets int
+		stopped := false
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		stop := func() {
+			mu.Lock()
+			stopped = true
+			mu.Unlock()
+			cancel()
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runStrategyWithDeps(ctx, prog, 2.35, 5, b, stop, func(msg string) {
+				mu.Lock()
+				notices = append(notices, msg)
+				mu.Unlock()
+			}, strategyRunnerDeps{
+				pollInterval:   5 * time.Millisecond,
+				disableBetting: true,
+				verify:         func(context.Context, float64, float64) error { return nil },
+				placeBet: func(context.Context) error {
+					mu.Lock()
+					bets++
+					mu.Unlock()
+					return errors.New("bet button disabled")
+				},
+				onState: func(st strategy.ActivityState) {
+					mu.Lock()
+					transitions = append(transitions, st)
+					mu.Unlock()
+				},
+			})
+		}()
+
+		pushScores := func(scores ...string) {
+			raw, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": scores})
+			b.Apply(string(raw))
+		}
+		waitForNotice := func(want string) {
+			t.Helper()
+			deadline := time.Now().Add(2 * time.Second)
+			for time.Now().Before(deadline) {
+				mu.Lock()
+				for _, n := range notices {
+					if n == want {
+						mu.Unlock()
+						return
+					}
+				}
+				mu.Unlock()
+				time.Sleep(10 * time.Millisecond)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			t.Fatalf("timed out waiting for notice %q; got %v", want, notices)
+		}
+
+		// Baseline round, then 5 low rounds -> careful -> betting + "strategy bet ignored".
+		pushScores("3.00x")
+		pushScores("3.00x", "1.10x")
+		waitForNotice("strategy state waiting -> careful")
+		pushScores("3.00x", "1.10x", "1.20x")
+		pushScores("3.00x", "1.10x", "1.20x", "1.30x")
+		pushScores("3.00x", "1.10x", "1.20x", "1.30x", "1.40x")
+		pushScores("1.10x", "1.20x", "1.30x", "1.40x", "1.50x")
+		waitForNotice("strategy bet ignored")
+
+		// Next round completes non-looping program -> betting -> waiting.
+		pushScores("1.20x", "1.30x", "1.40x", "1.50x", "2.50x")
+		waitForNotice("strategy state betting -> waiting")
+
+		cancel()
+		<-done
+
+		mu.Lock()
+		defer mu.Unlock()
+		if stopped {
+			t.Fatal("instance stopped unexpectedly when disableBetting=true")
+		}
+		if bets != 0 {
+			t.Fatalf("expected 0 placeBet calls, got %d", bets)
+		}
+		for _, n := range notices {
+			if n == "strategy bet placed" {
+				t.Fatalf("unexpected 'strategy bet placed' notice when disableBetting=true: %v", notices)
+			}
+		}
+		wantSeq := []strategy.ActivityState{strategy.StateCareful, strategy.StateBetting, strategy.StateWaiting}
+		if len(transitions) != len(wantSeq) {
+			t.Fatalf("transitions=%v want=%v", transitions, wantSeq)
+		}
+		for i := range wantSeq {
+			if transitions[i] != wantSeq[i] {
+				t.Fatalf("transitions[%d]=%q want=%q", i, transitions[i], wantSeq[i])
+			}
+		}
+	})
+
+	t.Run("multiblock_loop_and_skip", func(t *testing.T) {
+		prog, err := strategy.Parse("when newest below 2.00\nskip\nwhen newest below 2.00\nbet\nloop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := &ScoresBinding{}
+		b.BeginSessionRecording()
+
+		var mu sync.Mutex
+		var notices []string
+		var bets int
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runStrategyWithDeps(ctx, prog, 2.0, 5.0, b, cancel, func(msg string) {
+				mu.Lock()
+				notices = append(notices, msg)
+				mu.Unlock()
+			}, strategyRunnerDeps{
+				pollInterval:   5 * time.Millisecond,
+				disableBetting: true,
+				verify:         func(context.Context, float64, float64) error { return nil },
+				placeBet: func(context.Context) error {
+					mu.Lock()
+					bets++
+					mu.Unlock()
+					return nil
+				},
+			})
+		}()
+
+		pushScores := func(scores ...string) {
+			raw, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": scores})
+			b.Apply(string(raw))
+		}
+		countIgnored := func() int {
+			mu.Lock()
+			defer mu.Unlock()
+			n := 0
+			for _, msg := range notices {
+				if msg == "strategy bet ignored" {
+					n++
+				}
+			}
+			return n
+		}
+
+		// Baseline round, then Round 1: skip block fires (must NOT emit "strategy bet ignored").
+		pushScores("3.00x")
+		pushScores("3.00x", "1.20x")
+		time.Sleep(30 * time.Millisecond)
+		if countIgnored() != 0 {
+			t.Fatalf("skip emitted ignored notice: %v", notices)
+		}
+		// Round 2: bet block fires -> ignored #1, loop wraps to skip block.
+		pushScores("3.00x", "1.20x", "1.30x")
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && countIgnored() < 1 {
+			time.Sleep(10 * time.Millisecond)
+		}
+		// Round 3: skip block fires again.
+		pushScores("3.00x", "1.20x", "1.30x", "1.40x")
+		time.Sleep(30 * time.Millisecond)
+		// Round 4: bet block fires again -> ignored #2.
+		pushScores("3.00x", "1.20x", "1.30x", "1.40x", "1.50x")
+		deadline = time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) && countIgnored() < 2 {
+			time.Sleep(10 * time.Millisecond)
+		}
+
+		cancel()
+		<-done
+
+		if bets != 0 {
+			t.Fatalf("expected 0 placeBet calls, got %d", bets)
+		}
+		if got := countIgnored(); got != 2 {
+			t.Fatalf("expected 2 'strategy bet ignored' notices across loop, got %d (%v)", got, notices)
+		}
+	})
+
+	t.Run("drift_still_stops_when_disable_betting_true", func(t *testing.T) {
+		prog, err := strategy.Load("fivelow")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := &ScoresBinding{}
+		b.BeginSessionRecording()
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		stopped := make(chan struct{})
+		go runStrategyWithDeps(ctx, prog, 2.35, 5, b, func() {
+			close(stopped)
+			cancel()
+		}, func(string) {}, strategyRunnerDeps{
+			pollInterval:   5 * time.Millisecond,
+			disableBetting: true,
+			verify:         func(context.Context, float64, float64) error { return errors.New("strategy:pane_drift:bet_amount_mismatch") },
+			placeBet:       func(context.Context) error { return nil },
+		})
+
+		base, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": []string{"3.00x"}})
+		b.Apply(string(base))
+		raw, _ := json.Marshal(map[string]any{"v": 1, "kind": "snapshot", "scores": []string{"3.00x", "1.10x"}})
+		b.Apply(string(raw))
+
+		select {
+		case <-stopped:
+		case <-time.After(2 * time.Second):
+			t.Fatal("expected drift to stop instance even with disableBetting=true")
+		}
+	})
+}

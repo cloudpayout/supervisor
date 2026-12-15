@@ -19,7 +19,7 @@ func TestOnewinAviatorAutoCashoutConfigured(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 	file := writeSession(t, `{
-		"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
+		"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	id := startCasino(t, bin, env, file)
@@ -38,7 +38,7 @@ func TestOnewinAviatorAutoCashoutConfigured(t *testing.T) {
 func TestStartOnewinRejectsMissingData(t *testing.T) {
 	bin := supervisorBin(t)
 	env, regPath := isolatedEnv(t)
-	file := writeSession(t, `{"casino":"onewin","game":"aviator","cookies":[{"name":"a","value":"hidden-cookie"}]}`)
+	file := writeSession(t, `{"casino":"onewin","game":"aviator","disable_betting":false,"cookies":[{"name":"a","value":"hidden-cookie"}]}`)
 	cmd := exec.Command(bin, "start", "--headless", file)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()
@@ -61,9 +61,9 @@ func TestStartOnewinRejectsBadAutoCashout(t *testing.T) {
 	bin := supervisorBin(t)
 	env, _ := isolatedEnv(t)
 	for _, body := range []string{
-		`{"casino":"onewin","game":"aviator","data":{},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
-		`{"casino":"onewin","game":"aviator","data":{"auto_cashout":-1,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
-		`{"casino":"onewin","game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","game":"aviator","disable_betting":false,"data":{},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":-1,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
+		`{"casino":"onewin","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5,"pane":1},"cookies":[{"name":"a","value":"hidden-cookie"}]}`,
 	} {
 		file := writeSession(t, body)
 		cmd := exec.Command(bin, "start", "--headless", file)
