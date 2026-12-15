@@ -71,13 +71,13 @@ func sessionData(casino string) string {
 
 func casinoSessionFile(t *testing.T, casino, secret string) string {
 	t.Helper()
-	return writeSession(t, `{"casino":"`+casino+`","game":"aviator"`+sessionData(casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
+	return writeSession(t, `{"casino":"`+casino+`","game":"aviator","disable_betting":false,"disable_betting":false`+sessionData(casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/"}]}`)
 }
 
 func casinoSessionFileSecure(t *testing.T, casino, secret string) string {
 	t.Helper()
 	return writeSession(t, `{
-		"casino":"`+casino+`","game":"aviator"`+sessionData(casino)+`,
+		"casino":"`+casino+`","game":"aviator","disable_betting":false,"disable_betting":false`+sessionData(casino)+`,
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 }

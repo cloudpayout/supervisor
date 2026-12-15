@@ -21,14 +21,16 @@ import (
 // Currency empty means the first modal option. Demo false means real play.
 // AutoCashout is the required data.auto_cashout multiplier for crash games (024/032).
 // BetAmount is the required data.bet_amount stake for crash games (031/032).
+// DisableBetting is the mandatory top-level disable_betting flag (033).
 type PlayPreferences struct {
-	Game        string
-	Currency    string
-	Demo        bool
-	Locale      string
-	AutoCashout float64
-	Strategy    string
-	BetAmount   float64
+	Game           string
+	DisableBetting bool
+	Currency       string
+	Demo           bool
+	Locale         string
+	AutoCashout    float64
+	Strategy       string
+	BetAmount      float64
 }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -72,13 +74,14 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var doc struct {
-		Casino   string            `json:"casino"`
-		Game     json.RawMessage   `json:"game"`
-		Cookies  []json.RawMessage `json:"cookies"`
-		Currency json.RawMessage   `json:"currency"`
-		Demo     json.RawMessage   `json:"demo"`
-		Locale   json.RawMessage   `json:"locale"`
-		Data     json.RawMessage   `json:"data"`
+		Casino         string            `json:"casino"`
+		Game           json.RawMessage   `json:"game"`
+		DisableBetting json.RawMessage   `json:"disable_betting"`
+		Cookies        []json.RawMessage `json:"cookies"`
+		Currency       json.RawMessage   `json:"currency"`
+		Demo           json.RawMessage   `json:"demo"`
+		Locale         json.RawMessage   `json:"locale"`
+		Data           json.RawMessage   `json:"data"`
 	}
 	if err := dec.Decode(&doc); err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
@@ -97,11 +100,16 @@ func Parse(path string, now time.Time) (string, []Cookie, PlayPreferences, error
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
+	disableBetting, err := parseDisableBetting(doc.DisableBetting)
+	if err != nil {
+		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
+	}
 	prefs, err := preferences(found, doc.Currency, doc.Demo, doc.Locale)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
 	}
 	prefs.Game = gameID
+	prefs.DisableBetting = disableBetting
 	auto, strat, betAmount, err := sessionData(gameID, doc.Data)
 	if err != nil {
 		return "", nil, PlayPreferences{}, fmt.Errorf("session file: %w", err)
@@ -178,6 +186,18 @@ func preferences(found casino.Casino, rawCurrency, rawDemo, rawLocale json.RawMe
 		}
 	}
 	return prefs, nil
+}
+
+func parseDisableBetting(raw json.RawMessage) (bool, error) {
+	nonNull, trimmed := rawFieldNonNull(raw)
+	if !nonNull {
+		return false, fmt.Errorf("disable_betting is required")
+	}
+	var v bool
+	if err := json.Unmarshal(trimmed, &v); err != nil {
+		return false, fmt.Errorf("disable_betting must be a boolean")
+	}
+	return v, nil
 }
 
 func parseSessionGame(found casino.Casino, raw json.RawMessage) (string, error) {

@@ -44,7 +44,7 @@ func TestCasinoStartAppliesCookie(t *testing.T) {
 			withheld := newCasinoStandIn(t, tc.casino, "session-id", "other-value")
 			env2, reg2 := isolatedEnv(t)
 			env2 = append(env2, "SUPERVISOR_PAGE_URL="+withheld.url)
-			plain := writeSession(t, `{"casino":"`+tc.casino+`"`+sessionData(tc.casino)+`,"cookies":[{"name":"session-id","value":"different","domain":"127.0.0.1","path":"/"}]}`)
+			plain := writeSession(t, `{"casino":"`+tc.casino+`","game":"aviator","disable_betting":false`+sessionData(tc.casino)+`,"cookies":[{"name":"session-id","value":"different","domain":"127.0.0.1","path":"/"}]}`)
 			id2 := startCasino(t, bin, env2, plain)
 			t.Cleanup(func() { stopID(t, bin, env2, id2) })
 			waitRunning(t, reg2, id2)

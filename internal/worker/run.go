@@ -401,7 +401,7 @@ func RunWithOptions(reg registry.Store, id string, opts RunOptions) error {
 				}
 			}
 		}
-		go RunStrategyForGame(taskCtx, gameID, prog, prefs.AutoCashout, prefs.BetAmount, scores, taskCancel, sink.Notice, onState)
+		go RunStrategyForGame(taskCtx, gameID, prog, prefs.AutoCashout, prefs.BetAmount, prefs.DisableBetting, scores, taskCancel, sink.Notice, onState)
 		startMemMonitor()
 	} else {
 		startMemMonitor()

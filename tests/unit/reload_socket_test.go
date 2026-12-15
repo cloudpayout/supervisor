@@ -29,13 +29,14 @@ func TestSessionConfigSocketFraming(t *testing.T) {
 			{Name: "sid", Value: "super-secret-cookie", Domain: "127.0.0.1", Path: "/", Expires: &exp, Secure: true, HTTPOnly: true, SameSite: "Lax"},
 		},
 		Prefs: session.PlayPreferences{
-			Game:        "aviator",
-			Currency:    "USD",
-			Demo:        true,
-			Locale:      "en",
-			AutoCashout: 2.0,
-			Strategy:    "fivelow",
-			BetAmount:   5,
+			Game:           "aviator",
+			DisableBetting: true,
+			Currency:       "USD",
+			Demo:           true,
+			Locale:         "en",
+			AutoCashout:    2.0,
+			Strategy:       "fivelow",
+			BetAmount:      5,
 		},
 	}
 	encoded, err := session.EncodeSnapshot(snap)
@@ -76,7 +77,7 @@ func TestSessionConfigSocketFraming(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode snapshot: %v", err)
 	}
-	if !got.HasSession || got.Casino != "onewin" || len(got.Cookies) != 1 || got.Cookies[0].Value != "super-secret-cookie" {
+	if !got.HasSession || got.Casino != "onewin" || len(got.Cookies) != 1 || got.Cookies[0].Value != "super-secret-cookie" || !got.Prefs.DisableBetting {
 		t.Fatalf("unexpected snapshot: %+v", got)
 	}
 

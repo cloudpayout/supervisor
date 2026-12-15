@@ -24,8 +24,8 @@ func TestStartGameSelectionRefusalsFast(t *testing.T) {
 		{"null_game", `{"casino":"onewin","game":null,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "game is required"},
 		{"mixed_case_game", `{"casino":"onewin","game":"LuckyJet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "lowercase ASCII"},
 		{"hyphen_game", `{"casino":"onewin","game":"lucky-jet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "lowercase ASCII"},
-		{"brazino_luckyjet", `{"casino":"brazino","game":"luckyjet","data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "not supported"},
-		{"luckyjet_missing_data", `{"casino":"onewin","game":"luckyjet","cookies":[{"name":"a","value":"` + secret + `"}]}`, "data is required"},
+		{"brazino_luckyjet", `{"casino":"brazino","game":"luckyjet","disable_betting":false,"data":{"auto_cashout":2,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"a","value":"` + secret + `"}]}`, "not supported"},
+		{"luckyjet_missing_data", `{"casino":"onewin","game":"luckyjet","disable_betting":false,"cookies":[{"name":"a","value":"` + secret + `"}]}`, "data is required"},
 	}
 
 	for _, tc := range cases {

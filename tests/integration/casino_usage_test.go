@@ -28,15 +28,15 @@ func TestCasinoStartUsage(t *testing.T) {
 			badSessions: []string{
 				`{"casino":"Brazino","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
 				`{"casino":"brazino777","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","data":{"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","data":{"auto_cashout":2.35,"bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","data":{"auto_cashout":2.35,"strategy":"missing","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","demo":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","demo":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","locale":"es-MX","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
-				`{"casino":"brazino","game":"aviator","currency":"MXN","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"data":{"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"fivelow"},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"data":{"auto_cashout":2.35,"strategy":"missing","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"demo":false,"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"locale":"es-MX","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
+				`{"casino":"brazino","game":"aviator","disable_betting":false,"currency":"MXN","data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":5},"cookies":[{"name":"session-id","value":"SECRET"}]}`,
 			},
 		},
 	}
@@ -45,7 +45,7 @@ func TestCasinoStartUsage(t *testing.T) {
 		t.Run(spec.casino, func(t *testing.T) {
 			env, regPath := isolatedEnv(t)
 			secret := spec.casino + "-usage-secret"
-			file := writeSession(t, `{"casino":"`+spec.casino+`","game":"aviator"`+sessionData(spec.casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1"}]}`)
+			file := writeSession(t, `{"casino":"`+spec.casino+`","game":"aviator","disable_betting":false`+sessionData(spec.casino)+`,"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1"}]}`)
 
 			cases := [][]string{
 				{"start", "--session-file", file},

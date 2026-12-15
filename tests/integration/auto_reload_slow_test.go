@@ -162,7 +162,7 @@ func TestAutoReloadSessionAndWatch(t *testing.T) {
 
 	sessPath := filepath.Join(t.TempDir(), "session.json")
 	if err := os.WriteFile(sessPath, []byte(fmt.Sprintf(
-		`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":%q,"domain":"127.0.0.1","path":"/"}]}`,
+		`{"casino":"onewin","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":%q,"domain":"127.0.0.1","path":"/"}]}`,
 		secret,
 	)), 0o600); err != nil {
 		t.Fatal(err)
@@ -310,7 +310,7 @@ func TestAutoReloadCarefulDefer(t *testing.T) {
 	page.setHistory([]string{"3.00x"})
 
 	sessPath := filepath.Join(t.TempDir(), "strat.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -371,7 +371,7 @@ func TestAutoReloadBettingDefer(t *testing.T) {
 	page.setHistory([]string{"3.00x"})
 
 	sessPath := filepath.Join(t.TempDir(), "betting.json")
-	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
+	if err := os.WriteFile(sessPath, []byte(`{"casino":"onewin","game":"aviator","disable_betting":false,"demo":true,"data":{"auto_cashout":2.0,"bet_amount":5,"strategy":"fivelow"},"cookies":[{"name":"sid","value":"tok","domain":"127.0.0.1","path":"/"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 

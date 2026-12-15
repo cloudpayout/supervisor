@@ -13,20 +13,21 @@ import (
 const strategyPoll = 400 * time.Millisecond
 
 type strategyRunnerDeps struct {
-	pollInterval time.Duration
-	verify       func(context.Context, float64, float64) error
-	placeBet     func(context.Context) error
-	onState      func(strategy.ActivityState)
+	pollInterval   time.Duration
+	disableBetting bool
+	verify         func(context.Context, float64, float64) error
+	placeBet       func(context.Context) error
+	onState        func(strategy.ActivityState)
 }
 
 // RunStrategy evaluates a bundled program against the Aviator scores cache until ctx ends.
 // A failed bet or pane drift cancels stop, which tears the instance down.
-func RunStrategy(ctx context.Context, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
-	RunStrategyForGame(ctx, "aviator", prog, multiplier, betAmount, scores, stop, notice, onState)
+func RunStrategy(ctx context.Context, prog strategy.Program, multiplier, betAmount float64, disableBetting bool, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+	RunStrategyForGame(ctx, "aviator", prog, multiplier, betAmount, disableBetting, scores, stop, notice, onState)
 }
 
 // RunStrategyForGame evaluates a bundled program for the given crash game ("aviator" or "luckyjet").
-func RunStrategyForGame(ctx context.Context, gameID string, prog strategy.Program, multiplier, betAmount float64, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
+func RunStrategyForGame(ctx context.Context, gameID string, prog strategy.Program, multiplier, betAmount float64, disableBetting bool, scores *ScoresBinding, stop func(), notice func(string), onState func(strategy.ActivityState)) {
 	verify := VerifyBetPane
 	placeBet := PlaceBet
 	if gameID == "luckyjet" {
@@ -34,10 +35,11 @@ func RunStrategyForGame(ctx context.Context, gameID string, prog strategy.Progra
 		placeBet = PlaceLuckyJetBet
 	}
 	runStrategyWithDeps(ctx, prog, multiplier, betAmount, scores, stop, notice, strategyRunnerDeps{
-		pollInterval: strategyPoll,
-		verify:       verify,
-		placeBet:     placeBet,
-		onState:      onState,
+		pollInterval:   strategyPoll,
+		disableBetting: disableBetting,
+		verify:         verify,
+		placeBet:       placeBet,
+		onState:        onState,
 	})
 }
 
@@ -115,6 +117,16 @@ func runStrategyWithDeps(ctx context.Context, prog strategy.Program, multiplier,
 		}
 		if lastLen <= lastBetRoundLen {
 			emitState(prog.ActivityState(cur, values))
+			continue
+		}
+		if deps.disableBetting {
+			lastBetRoundLen = lastLen
+			emitState(strategy.StateBetting)
+			if notice != nil {
+				notice("strategy bet ignored")
+			} else {
+				fmt.Fprintf(os.Stderr, "strategy bet ignored\n")
+			}
 			continue
 		}
 		if err := deps.placeBet(ctx); err != nil {

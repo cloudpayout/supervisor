@@ -23,7 +23,7 @@ func TestOnewinLuckyJetEntryAndControls(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"data":{"auto_cashout":2.35,"strategy":"fivelow","bet_amount":12.5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 		}`)
@@ -58,7 +58,7 @@ func TestOnewinLuckyJetEntryAndControls(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"locale":"es-MX",
 			"currency":"MXN",
 			"demo":true,
@@ -97,7 +97,7 @@ func TestOnewinLuckyJetScoresStrategyBalanceScreenshotReload(t *testing.T) {
 
 	file := writeSession(t, `{
 		"casino":"onewin",
-		"game":"luckyjet",
+		"game":"luckyjet","disable_betting":false,
 		"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
@@ -227,7 +227,7 @@ func TestOnewinLuckyJetFailureAndDriftTeardown(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"currency":"EUR",
 			"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
@@ -249,7 +249,7 @@ func TestOnewinLuckyJetFailureAndDriftTeardown(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 		}`)
@@ -266,7 +266,7 @@ func TestOnewinLuckyJetFailureAndDriftTeardown(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 		}`)
@@ -283,7 +283,7 @@ func TestOnewinLuckyJetFailureAndDriftTeardown(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 		}`)
@@ -307,7 +307,7 @@ func TestOnewinLuckyJetFailureAndDriftTeardown(t *testing.T) {
 		env = append(env, "SUPERVISOR_PAGE_URL="+page.url)
 		file := writeSession(t, `{
 			"casino":"onewin",
-			"game":"luckyjet",
+			"game":"luckyjet","disable_betting":false,
 			"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 			"cookies":[{"name":"session-id","value":"`+secret+`","domain":"127.0.0.1","path":"/","secure":false}]
 		}`)
@@ -338,13 +338,13 @@ func TestOnewinLuckyJetAndAviatorConcurrentIsolation(t *testing.T) {
 	env, regPath := isolatedEnv(t)
 	ljFile := writeSession(t, `{
 		"casino":"onewin",
-		"game":"luckyjet",
+		"game":"luckyjet","disable_betting":false,
 		"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+ljSecret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
 	avFile := writeSession(t, `{
 		"casino":"onewin",
-		"game":"aviator",
+		"game":"aviator","disable_betting":false,
 		"data":{"auto_cashout":2.0,"strategy":"fivelow","bet_amount":5},
 		"cookies":[{"name":"session-id","value":"`+avSecret+`","domain":"127.0.0.1","path":"/","secure":false}]
 	}`)
